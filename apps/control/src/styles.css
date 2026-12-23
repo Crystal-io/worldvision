@@ -61,3 +61,12 @@ code { font-size: 13px; opacity: .8; }
 .badge.st-draft { background: #555; } .badge.st-configured { background: #2a5db0; } .badge.st-rehearsal { background: #8a6d00; }
 .badge.st-live { background: #c62828; } .badge.st-finished { background: #1f6b3b; } .badge.st-archived { background: #444; }
 textarea { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+
+/* Форма участника: поля с подписями в две колонки, фото — отдельным блоком. */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; align-items: start; }
+.form-grid .fld input[type=file] { padding: 6px; cursor: pointer; font-size: 13px; max-width: 100%; }
+.photo-field { display: flex; flex-direction: column; gap: 6px; }
+.photo-field input[type=file] { font-size: 13px; padding: 6px; max-width: 170px; }
+.thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: #241d4a; border: 1px solid #4b4277; }
+.thumb.empty { display: grid; place-items: center; opacity: .5; font-size: 13px; }
+td select { min-width: 150px; }

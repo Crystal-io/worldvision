@@ -82,6 +82,28 @@ describe('админка участников: создание', () => {
     expect(await post([{ ...UA, photoKey: 'photos/ua.jpg', flag: '🇺🇦' }])).toBe(201);
   });
 
+  it('страна — только код из ISO 3166-1; флаг подставляется из него', async () => {
+    const { call } = await setup();
+    const post = async (x: unknown) => (await call('adm', 'POST', '/api/admin/contestants', x)).statusCode;
+    expect(await post([{ ...UA, country: 'ZZ' }])).toBe(422);  // две буквы, но страны такой нет
+    expect(await post([{ ...UA, country: 'UKR' }])).toBe(422);
+    const r = await call('adm', 'POST', '/api/admin/contestants', [UA, { ...AM, flag: '🏳️' }]);
+    expect(r.statusCode).toBe(201);
+    expect(r.json().items.map((x: any) => [x.country, x.flag])).toEqual([['UA', '🇺🇦'], ['AM', '🏳️']]); // свой флаг не затираем
+  });
+
+  it('дата рождения: необязательна, только прошлое и настоящая дата', async () => {
+    const { call } = await setup();
+    const post = async (x: unknown) => (await call('adm', 'POST', '/api/admin/contestants', x)).statusCode;
+    expect(await post([{ ...UA, birthDate: '2012-02-31' }])).toBe(422);
+    expect(await post([{ ...UA, birthDate: '25.04.2012' }])).toBe(422);
+    expect(await post([{ ...UA, birthDate: '2030-01-01' }])).toBe(422);
+    expect(await post([{ ...UA, birthDate: '1800-01-01' }])).toBe(422);
+    const r = await call('adm', 'POST', '/api/admin/contestants', [{ ...UA, birthDate: '2012-04-25' }, AM]);
+    expect(r.statusCode).toBe(201);
+    expect(r.json().items.map((x: any) => x.birthDate)).toEqual(['2012-04-25', null]);
+  });
+
   it('дубль кода — в запросе и с уже существующим; ничего не создаётся частично', async () => {
     const { call, admin } = await setup();
     expect((await call('adm', 'POST', '/api/admin/contestants', [UA, { ...AM, code: 'UA' }])).json().code).toBe('code_duplicate');
@@ -115,6 +137,20 @@ describe('админка участников: изменение', () => {
     expect(r.statusCode).toBe(200);
     expect(r.json()).toMatchObject({ code: 'UKR', order: 5, active: false, name: 'Соня К.' });
     expect((await call('adm', 'PATCH', `/api/admin/contestants/${id}`, { code: 'AM' })).json().code).toBe('code_taken');
+  });
+
+  it('смена страны меняет и флаг', async () => {
+    const { call, id } = await create('not_open');
+    const r = await call('adm', 'PATCH', `/api/admin/contestants/${id}`, { country: 'DE' });
+    expect(r.json()).toMatchObject({ country: 'DE', flag: '🇩🇪' });
+    expect((await call('adm', 'PATCH', `/api/admin/contestants/${id}`, { country: 'ZZ' })).statusCode).toBe(422);
+  });
+
+  it('дату рождения можно менять и стирать даже при открытом окне', async () => {
+    const { call, id } = await create('open');
+    expect((await call('adm', 'PATCH', `/api/admin/contestants/${id}`, { birthDate: '2011-09-03' })).json().birthDate).toBe('2011-09-03');
+    expect((await call('adm', 'PATCH', `/api/admin/contestants/${id}`, { birthDate: null })).json().birthDate).toBe(null);
+    expect((await call('adm', 'PATCH', `/api/admin/contestants/${id}`, { birthDate: '2030-01-01' })).statusCode).toBe(422);
   });
 
   it('при открытом окне — только имя, фото, флаг; структурные поля заблокированы', async () => {

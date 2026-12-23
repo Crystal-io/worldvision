@@ -370,18 +370,39 @@ paths:
     patch:
       tags: [admin]
       summary: Изменить участника
-      description: "code, country, order, active — только пока окно не открывалось (иначе у зрителей меняется список посреди голосования). name, photoKey, flag — всегда. Участников не удаляем: на них ссылаются бюллетени, вместо этого active=false."
+      description: "code, country, order, active — только пока окно не открывалось (иначе у зрителей меняется список посреди голосования). name, birthDate, photoKey, flag — всегда. Участников не удаляем: на них ссылаются бюллетени, вместо этого active=false."
       security: [{ session: [admin] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { code: { type: string }, country: { type: string }, name: { type: string }, order: { type: integer }, photoKey: { type: [string, "null"] }, flag: { type: [string, "null"] }, active: { type: boolean } } } } }
+        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { code: { type: string }, country: { type: string }, name: { type: string }, birthDate: { type: [string, "null"], format: date }, order: { type: integer }, photoKey: { type: [string, "null"] }, flag: { type: [string, "null"] }, active: { type: boolean } } } } }
       responses:
         "200": { description: Участник после изменения }
         "404": { description: Не найден }
         "409": { description: Окно уже открывалось (window_started) }
         "422": { description: Неверные поля или код занят }
+  /admin/photos:
+    post:
+      tags: [admin]
+      summary: Загрузить фотографию участника
+      description: >-
+        Тело запроса — сам файл (не multipart), Content-Type задаёт формат. Содержимое проверяется
+        по первым байтам, имя на диске случайное (имя исходного файла — тоже персональные данные).
+        Возвращённый photoKey сохраняется участнику отдельным запросом; на табло фото попадёт
+        только при действующем согласии photo (CN-01). Маршрут есть, только если задан PHOTO_DIR.
+      security: [{ session: [admin] }]
+      requestBody:
+        required: true
+        content:
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/png: { schema: { type: string, format: binary } }
+          image/webp: { schema: { type: string, format: binary } }
+      responses:
+        "201": { description: "{ photoKey, url, bytes }" }
+        "413": { description: Файл больше 5 МБ }
+        "415": { description: "Не JPEG, PNG или WebP (unsupported_type)" }
+        "422": { description: Пустое тело }
   /admin/contestants/{id}/consents:
     post:
       tags: [admin]
@@ -635,12 +656,13 @@ components:
       type: object
       required: [code, country, name, order]
       properties:
-        code: { type: string, pattern: "^[A-Za-z0-9_-]{1,16}$" }
-        country: { type: string, pattern: "^[A-Z]{2}$" }
+        code: { type: string, pattern: "^[A-Za-z0-9_-]{1,16}$", description: "Короткий идентификатор участника: ссылка ?c=КОД, колонка на табло, выгрузки. Задаёт администратор, обычно равен коду страны" }
+        country: { type: string, pattern: "^[A-Z]{2}$", description: "Код страны ISO 3166-1 alpha-2 заглавными, только из списка существующих (UA, AM, KZ)" }
         name: { type: string }
-        order: { type: integer }
-        photoKey: { type: [string, "null"] }
-        flag: { type: [string, "null"] }
+        birthDate: { type: [string, "null"], format: date, description: "Дата рождения (ГГГГ-ММ-ДД), не из будущего. Нужна для возраста; наружу (GET /api/event, табло) не отдаётся ни она, ни возраст" }
+        order: { type: integer, description: "Порядок выступления на сцене: по нему зритель видит список. С кодом не связан" }
+        photoKey: { type: [string, "null"], description: "Ключ файла: либо ответ POST /admin/photos, либо путь во внешнем хранилище" }
+        flag: { type: [string, "null"], description: "Эмодзи флага. Если не передан — подставляется из country; при смене country едет следом" }
         active: { type: boolean, default: true }
     ConsentRecordInput:
       type: object

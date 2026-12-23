@@ -2,6 +2,7 @@ import { flagEmoji, isCountryCode } from '@worldvision/countries';
 import { PURPOSES, type ConsentInput, type ContestantInput, type ContestantPatch, type Purpose } from './types.js';
 
 const CODE = /^[A-Za-z0-9_-]{1,16}$/;
+const COUNTRY = /^[A-Z]{2}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PHOTO_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 
@@ -32,7 +33,10 @@ function field(o: Record<string, unknown>, k: string): R<unknown> | null {
   const v = o[k];
   switch (k) {
     case 'code': return typeof v === 'string' && CODE.test(v) ? { ok: true, value: v } : bad('code: 1–16 символов A–Z, a–z, 0–9, _ -');
-    case 'country': return isCountryCode(v) ? { ok: true, value: (v as string).toUpperCase() } : bad('country: код страны из списка ISO 3166-1 alpha-2 (например, UA)');
+    // Регистр не приводим: API строгий, разбор пользовательского ввода (регистр, названия) — дело админки.
+    case 'country': return typeof v === 'string' && COUNTRY.test(v) && isCountryCode(v)
+      ? { ok: true, value: v }
+      : bad('country: код страны из списка ISO 3166-1 alpha-2 заглавными (например, UA)');
     case 'birthDate': return v === null || (typeof v === 'string' && isBirthDate(v)) ? { ok: true, value: v } : bad('birthDate: дата рождения вида 2012-04-25 (не из будущего) или null');
     case 'name': {
       const n = typeof v === 'string' ? v.trim() : '';

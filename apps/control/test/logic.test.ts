@@ -61,17 +61,66 @@ describe('аудит и выбор', () => {
   });
 });
 
-import { parseList } from '../src/logic';
+import { age, ageLabel, birthDateError, parseList, photoPreviewUrl } from '../src/logic';
 
 describe('parseList', () => {
-  it('разбирает строки, порядок продолжается', () => {
+  it('разбирает строки, порядок продолжается, флаг — из страны', () => {
     const r = parseList('UA;ua;Соня\nAM\tAM\tАни\tt5\n\nGE;GE;Нико;9', 10);
     expect(r.items.map((x) => [x.code, x.country, x.order])).toEqual([['UA', 'UA', 11], ['GE', 'GE', 9]]);
-    expect(r.errors).toEqual(['Строка 2: порядок — целое число']);
+    expect(r.items[0]!.flag).toBe('\u{1F1FA}\u{1F1E6}');
+    expect(r.errors).toEqual(['Строка 2: дата рождения — вид 2012-04-25']);
   });
-  it('ошибки: код, страна, имя, дубли', () => {
-    const r = parseList('bad code;UA;X\nUA;UKR;X\nUA;UA;\nQ;UA;a\nQ;UA;b', 0);
-    expect(r.errors).toEqual(['Строка 1: неверный код «bad code»', 'Строка 2: страна — две латинские буквы', 'Строка 3: нет имени', 'Код повторяется: Q']);
+  it('дата рождения — необязательный четвёртый столбец, порядок остаётся последним', () => {
+    const r = parseList('UA;UA;Соня;2012-04-25\nAM;AM;Ани;2011-09-03;7\nGE;GE;Нико;4', 0);
+    expect(r.errors).toEqual([]);
+    expect(r.items.map((x) => [x.code, x.birthDate ?? null, x.order])).toEqual([
+      ['UA', '2012-04-25', 1], ['AM', '2011-09-03', 7], ['GE', null, 4],
+    ]);
+  });
+  it('ошибки: код, страна не из ISO, имя, дата, дубли', () => {
+    const r = parseList('bad code;UA;X\nUA;UKR;X\nUA;UA;\nZZ;ZZ;X\nQ;UA;a\nQ;UA;b\nKZ;KZ;c;2030-01-01', 0);
+    expect(r.errors).toEqual([
+      'Строка 1: неверный код «bad code»',
+      'Строка 2: «UKR» — не код страны ISO 3166-1 (например, UA)',
+      'Строка 3: нет имени',
+      'Строка 4: «ZZ» — не код страны ISO 3166-1 (например, UA)',
+      'Строка 7: дата рождения в будущем',
+      'Код повторяется: Q',
+    ]);
+  });
+});
+
+describe('возраст и дата рождения', () => {
+  const now = new Date('2026-12-23T12:00:00Z');
+  it('полных лет: день рождения ещё не наступил — на год меньше', () => {
+    expect(age('2012-04-25', now)).toBe(14);
+    expect(age('2012-12-24', now)).toBe(13);
+    expect(age('2012-12-23', now)).toBe(14);
+    expect(age(null, now)).toBe(null);
+    expect(age('не дата', now)).toBe(null);
+  });
+  it('подпись склоняется', () => {
+    expect(ageLabel(1)).toBe('1 год');
+    expect(ageLabel(3)).toBe('3 года');
+    expect(ageLabel(11)).toBe('11 лет');
+    expect(ageLabel(21)).toBe('21 год');
+    expect(ageLabel(null)).toBe('—');
+  });
+  it('проверка даты: пусто можно, будущее и несуществующее — нет', () => {
+    expect(birthDateError('', now)).toBe(null);
+    expect(birthDateError('2012-04-25', now)).toBe(null);
+    expect(birthDateError('2012-02-31', now)).toBe('Такой даты нет');
+    expect(birthDateError('2027-01-01', now)).toBe('Дата рождения в будущем');
+    expect(birthDateError('25.04.2012', now)).toMatch(/вид 2012-04-25/);
+    expect(birthDateError('1800-01-01', now)).toBe('Проверьте год рождения');
+  });
+});
+
+describe('предпросмотр фото', () => {
+  it('загруженный ключ отдаётся сервером, внешний путь — нет', () => {
+    expect(photoPreviewUrl('a1b2.jpg')).toBe('/photos/a1b2.jpg');
+    expect(photoPreviewUrl('photos/ua.jpg')).toBe(null);
+    expect(photoPreviewUrl(null)).toBe(null);
   });
 });
 

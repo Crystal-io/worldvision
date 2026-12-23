@@ -262,7 +262,7 @@ describe('POST /api/ballots на PostgreSQL', () => {
     let admin: PgAdminStore;
     let eventId: string;
     beforeAll(async () => { admin = new PgAdminStore(pool); eventId = (await new PgEventStore(pool).getEventView())!.eventId; });
-    const item = (code: string, order: number) => ({ code, country: 'UA', name: `N-${code}`, order, photoKey: null, flag: null, active: true });
+    const item = (code: string, order: number) => ({ code, country: 'UA', name: `N-${code}`, order, birthDate: null, photoKey: null, flag: null, active: true });
 
     it('создание атомарно: при занятом коде не создаётся ни один', async () => {
       const before = (await admin.listContestants(eventId)).length;
@@ -271,6 +271,15 @@ describe('POST /api/ballots на PostgreSQL', () => {
       const r = await admin.createContestants(eventId, [item('ZZ1', 90), item('ZZ2', 91)], 'adm');
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.created.map((c) => c.code)).toEqual(['ZZ1', 'ZZ2']);
+    });
+
+    it('дата рождения доходит до БД и обратно строкой ГГГГ-ММ-ДД; нелепая дата отвергается схемой', async () => {
+      const r = await admin.createContestants(eventId, [{ ...item('ZZ3', 92), birthDate: '2012-04-25' }], 'adm');
+      expect(r.ok && r.created[0]!.birthDate).toBe('2012-04-25');
+      const id = r.ok ? r.created[0]!.id : '';
+      const u = await admin.updateContestant(eventId, id, { birthDate: null }, 'adm');
+      expect(u.ok && u.contestant.birthDate).toBe(null);
+      await expect(pool.query(`update contestants set birth_date = date '1200-01-01' where id = $1`, [id])).rejects.toThrow();
     });
 
     it('правка, занятый код, чужое событие; аудит', async () => {
