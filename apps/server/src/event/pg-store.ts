@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { verifyChain, type ChainedBallot } from '@worldvision/engine';
-import type { AuditRow, BallotStats, BallotSummary, ChainCheck, CodeCounts, QuarantineResult, EventStore, EventView } from './types.js';
+import type { AuditRow, BallotStats, BallotSummary, ChainCheck, CodeCounts, ExportBallotRow, QuarantineResult, EventStore, EventView } from './types.js';
 
 export class PgEventStore implements EventStore {
   constructor(private readonly pool: pg.Pool) {}
@@ -170,7 +170,41 @@ export class PgEventStore implements EventStore {
       hash: (x.hash as Buffer).toString('hex'),
     }));
     const bad = verifyChain(chain);
-    return { ok: bad === -1, count: chain.length, brokenAtSeq: bad === -1 ? null : Number(r.rows[bad]!.seq) };
+    return {
+      ok: bad === -1,
+      count: chain.length,
+      brokenAtSeq: bad === -1 ? null : Number(r.rows[bad]!.seq),
+      lastHash: chain.length ? chain[chain.length - 1]!.hash : null,
+    };
+  }
+
+  async exportBallots(eventId: string): Promise<ExportBallotRow[]> {
+    const r = await this.pool.query(
+      `select b.id, b.seq, b.vote_id, b.created_at, b.channel, b.source, b.is_test,
+              encode(b.device_hash,'hex') as device_hash, encode(b.hash,'hex') as hash,
+              coalesce(lf.quarantined,false) as quarantined, lf.reason,
+              (select json_agg(json_build_object('rank', p.rank, 'code', c.code, 'points', p.points) order by p.rank)
+                 from ballot_picks p join contestants c on c.id = p.contestant_id where p.ballot_id = b.id) as picks
+         from ballots b
+         left join lateral (select quarantined, reason from ballot_flags f where f.ballot_id = b.id order by ts desc, id desc limit 1) lf on true
+        where b.event_id = $1
+        order by b.seq`,
+      [eventId],
+    );
+    return r.rows.map((x) => ({
+      seq: Number(x.seq), id: x.id, voteId: x.vote_id, createdAt: x.created_at,
+      channel: x.channel, source: x.source, isTest: x.is_test,
+      deviceHash: x.device_hash ?? '', picks: x.picks ?? [],
+      quarantined: x.quarantined, quarantineReason: x.reason ?? null, hash: x.hash,
+    }));
+  }
+
+  async exportAudit(eventId: string): Promise<AuditRow[]> {
+    const r = await this.pool.query(
+      `select id, ts, actor, action, payload from audit_log where event_id=$1 or event_id is null order by id`,
+      [eventId],
+    );
+    return r.rows.map((x) => ({ id: Number(x.id), ts: x.ts, actor: x.actor, action: x.action, payload: x.payload }));
   }
 
   async hasVoted(v: EventView, deviceHashHex: string): Promise<boolean> {

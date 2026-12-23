@@ -185,11 +185,33 @@ describe('POST /api/ballots на PostgreSQL', () => {
       expect((await store.setQuarantine({ ...v, eventStatus: 'rehearsal' }, { ids, quarantined: true, reason: 'x y z', actor: 't' })).notFound).toEqual(ids);
     });
 
+    it('выгрузка журнала: все бюллетени по возрастанию seq, с голосами, карантином и хэшем', async () => {
+      const v = (await store.getEventView())!;
+      const rows = await store.exportBallots(v.eventId);
+      expect(rows).toHaveLength(32);
+      expect(rows.map((r) => r.seq)).toEqual([...rows.map((r) => r.seq)].sort((a, b) => a - b));
+      const first = rows[0]!;
+      expect(first.picks.map((p) => p.rank)).toEqual([1, 2, 3, 4, 5]);
+      expect(first.deviceHash).toMatch(/^[0-9a-f]{64}$/); // полный HMAC, не исходный deviceId
+      expect(first.hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(first.voteId).toMatch(/^[0-9a-f-]{36}$/);
+      // после разбора карантина в предыдущем тесте остался ровно один помеченный бюллетень
+      const q = rows.filter((r) => r.quarantined);
+      expect(q).toHaveLength(1);
+      expect(q[0]!.quarantineReason).toBe('подозрение');
+      expect(await store.exportBallots('12345678-1234-4234-8234-123456789012')).toEqual([]);
+
+      const audit = await store.exportAudit(v.eventId);
+      expect(audit.map((a) => a.action)).toEqual(['window.close', 'quarantine.on', 'quarantine.off']); // по возрастанию id
+      expect(audit[1]!.payload).toMatchObject({ reason: 'подозрение', approvedBy: 'Анна' });
+    });
+
     it('chain_check: цела; после подмены записи — указывает seq', async () => {
       const v = (await store.getEventView())!;
       const ok = await store.checkChain(v.eventId);
       expect(ok).toMatchObject({ ok: true, brokenAtSeq: null });
       expect(ok.count).toBe(32);
+      expect(ok.lastHash).toMatch(/^[0-9a-f]{64}$/);
       const victim = (await pool.query('select seq from ballots order by seq offset 10 limit 1')).rows[0].seq;
       await pool.query('alter table ballots disable trigger ballots_append_only'); // имитация вмешательства владельца БД
       await pool.query(`update ballots set hash = decode(repeat('ab',32),'hex') where seq = $1`, [victim]);

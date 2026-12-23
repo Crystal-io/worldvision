@@ -5,6 +5,7 @@ import type { StreamHub } from './stream/hub.js';
 import { registerControl } from './control/routes.js';
 import { registerAuth } from './auth/routes.js';
 import { registerAdmin } from './admin/routes.js';
+import { registerExport } from './admin/export.js';
 import type { AdminStore } from './admin/types.js';
 import type { AuthService } from './auth/service.js';
 import type { EventStore } from './event/types.js';
@@ -83,7 +84,10 @@ export function buildApp(deps: Deps): FastifyInstance {
   }
 
   if (deps.auth) registerAuth(app, deps.auth, deps.trustCloudflare);
-  if (deps.control && deps.stream && deps.auth) registerControl(app, { ...deps.control, auth: deps.auth, hub: deps.stream });
+  if (deps.control && deps.stream && deps.auth) {
+    registerControl(app, { ...deps.control, auth: deps.auth, hub: deps.stream });
+    registerExport(app, { events: deps.control.events, auth: deps.auth, hub: deps.stream });
+  }
 
   if (deps.admin && deps.auth && deps.control) registerAdmin(app, {
     auth: deps.auth, admin: deps.admin,

@@ -28,7 +28,7 @@ export interface BallotItem {
   picks: { code: string; points: number }[]; quarantined: boolean; reason: string | null;
 }
 export interface AuditItem { id: number; ts: string; actor: string; action: string; payload: Record<string, unknown> }
-export interface ChainCheck { ok: boolean; count: number; brokenAtSeq: number | null }
+export interface ChainCheck { ok: boolean; count: number; brokenAtSeq: number | null; lastHash: string | null }
 
 export type Role = 'director' | 'admin' | 'auditor';
 export interface Me { username: string; roles: Role[]; expiresAt: string }

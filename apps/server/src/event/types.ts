@@ -42,7 +42,30 @@ export interface BallotSummary {
 
 export interface AuditRow { id: number; ts: Date; actor: string; action: string; payload: Record<string, unknown> }
 
-export interface ChainCheck { ok: boolean; count: number; brokenAtSeq: number | null }
+export interface ChainCheck {
+  ok: boolean;
+  count: number;
+  brokenAtSeq: number | null;
+  /** Хэш последней записи цепочки (hex) — отпечаток всего журнала; null, если записей нет. */
+  lastHash: string | null;
+}
+
+/** Строка выгрузки журнала голосов (S-14). Персональных данных нет: устройство — только HMAC (ARCHITECTURE §4.6, S-47). */
+export interface ExportBallotRow {
+  seq: number;
+  id: string;
+  voteId: string;
+  createdAt: Date;
+  channel: string;
+  source: string;
+  isTest: boolean;
+  /** HMAC(deviceId) в hex — псевдоним устройства; у судей пусто. */
+  deviceHash: string;
+  picks: { rank: number; code: string; points: number }[];
+  quarantined: boolean;
+  quarantineReason: string | null;
+  hash: string;
+}
 
 export interface QuarantineResult {
   /** Сколько бюллетеней реально сменили состояние. */
@@ -59,6 +82,10 @@ export interface EventStore {
   /** Карантин: новая запись в ballot_flags (+ audit_log) в одной транзакции; raw не меняется. */
   setQuarantine(v: EventView, p: { ids: string[]; quarantined: boolean; reason: string; actor: string; approvedBy?: string }): Promise<QuarantineResult>;
   listAudit(eventId: string, limit: number): Promise<AuditRow[]>;
+  /** Весь журнал голосов события для выгрузки, по возрастанию seq (вместе с тестовыми: режим виден в колонке is_test). */
+  exportBallots(eventId: string): Promise<ExportBallotRow[]>;
+  /** Весь журнал действий события для выгрузки, по возрастанию id. */
+  exportAudit(eventId: string): Promise<AuditRow[]>;
   /** Проверка хэш-цепочки журнала бюллетеней события. */
   checkChain(eventId: string): Promise<ChainCheck>;
   /** Атомарно: not_open→open или open→closed (+ запись в audit_log). false — окно было в другом состоянии. */

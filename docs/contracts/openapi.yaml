@@ -255,7 +255,7 @@ paths:
       summary: Проверка хэш-цепочки бюллетеней события (результат пишется в аудит)
       security: [{ session: [admin, auditor] }]
       responses:
-        "200": { description: "{ ok, count, brokenAtSeq }" }
+        "200": { description: "{ ok, count, brokenAtSeq, lastHash }" }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /control/state:
     get:
@@ -410,10 +410,25 @@ paths:
       tags: [admin]
       summary: Экспорт журнала, отчёта и проверка цепочки
       security: [{ session: [admin, auditor] }]
+      description: |
+        ballots_csv — весь журнал голосов события (CSV, UTF-8 с BOM, CRLF), тестовые бюллетени тоже, режим виден в колонке is_test;
+        колонки: seq, ballot_id, vote_id, created_at, channel, source, is_test, device_hash, picks, quarantined, quarantine_reason, hash.
+        Голоса одного бюллетеня — в одной ячейке: `1:UA=12 2:PL=10`. Устройство — только HMAC (S-47): ни deviceId, ни IP в выгрузку не попадают.
+        audit_log — журнал действий события (CSV): id, ts, actor, action, payload.
+        report — итоговый отчёт (JSON): событие, окно, режим показа, настройки баллов, счётчики бюллетеней,
+        построчно raw рядом с display (в режиме real они совпадают) и результат проверки цепочки с хэшем последней записи.
+        chain_check — то же, что /control/chain-check. Каждая выгрузка пишется в audit_log (export.*).
       parameters:
         - { name: kind, in: query, required: true, schema: { type: string, enum: [ballots_csv, report, audit_log, chain_check] } }
       responses:
-        "200": { description: Файл или результат проверки }
+        "200":
+          description: Файл (Content-Disposition attachment) или результат проверки
+          content:
+            text/csv: { schema: { type: string } }
+            application/json: { schema: { type: object } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NoActiveEvent" }
+        "422": { description: Неизвестный kind }
 components:
   securitySchemes:
     session:

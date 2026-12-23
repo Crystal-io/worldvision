@@ -1,4 +1,4 @@
-import type { AuditRow, BallotSummary, ChainCheck, CodeCounts, EventStore, EventView } from './types.js';
+import type { AuditRow, BallotSummary, ChainCheck, CodeCounts, EventStore, EventView, ExportBallotRow } from './types.js';
 
 export class MemoryEventStore implements EventStore {
   readonly voters = new Set<string>();
@@ -20,7 +20,8 @@ export class MemoryEventStore implements EventStore {
   async audit(eventId: string, actor: string, action: string, payload: Record<string, unknown> = {}) { this.auditLog.push({ eventId, actor, action, payload }); }
   async getBallotStats() { return this.stats; }
   ballots: BallotSummary[] = [];
-  chain: ChainCheck = { ok: true, count: 0, brokenAtSeq: null };
+  chain: ChainCheck = { ok: true, count: 0, brokenAtSeq: null, lastHash: null };
+  exported: ExportBallotRow[] = [];
   async listBallots(_v: EventView, o: { limit: number; onlyQuarantined?: boolean }) {
     return this.ballots.filter((b) => !o.onlyQuarantined || b.quarantined).slice(0, o.limit);
   }
@@ -40,5 +41,9 @@ export class MemoryEventStore implements EventStore {
     return this.auditLog.slice(-limit).reverse().map((a, i) => ({ id: i, ts: new Date(), actor: a.actor, action: a.action, payload: a.payload }));
   }
   async checkChain() { return this.chain; }
+  async exportBallots(_eventId: string): Promise<ExportBallotRow[]> { return this.exported; }
+  async exportAudit(_eventId: string): Promise<AuditRow[]> {
+    return this.auditLog.map((a, i) => ({ id: i + 1, ts: new Date(0), actor: a.actor, action: a.action, payload: a.payload }));
+  }
   async hasVoted(_v: EventView, deviceHash: string) { return this.voters.has(deviceHash); }
 }

@@ -201,9 +201,9 @@ describe('пульт: карантин, аудит, цепочка', () => {
     await post('/api/control/overlay', { overlay: 'freeze', on: true });
     const a = (await app.inject({ method: 'GET', url: '/api/control/audit', headers: H })).json();
     expect(a.items.map((x: any) => x.action)).toEqual(['overlay.set', 'scene.set']);
-    events.chain = { ok: false, count: 9, brokenAtSeq: 4 };
+    events.chain = { ok: false, count: 9, brokenAtSeq: 4, lastHash: 'ab'.repeat(32) };
     const c = (await app.inject({ method: 'GET', url: '/api/control/chain-check', headers: H })).json();
-    expect(c).toEqual({ ok: false, count: 9, brokenAtSeq: 4 });
+    expect(c).toEqual({ ok: false, count: 9, brokenAtSeq: 4, lastHash: 'ab'.repeat(32) });
     expect(events.auditLog.at(-1)!.action).toBe('chain.check');
   });
 });
