@@ -15,6 +15,7 @@
     "db:migrate": "pnpm --filter @worldvision/server migrate",
     "demo:server": "pnpm --filter @worldvision/server demo",
     "dev:voter": "pnpm --filter @worldvision/voter dev",
-    "dev:scoreboard": "pnpm --filter @worldvision/scoreboard dev"
+    "dev:scoreboard": "pnpm --filter @worldvision/scoreboard dev",
+    "load": "node tools/load/run.mjs"
   }
 }

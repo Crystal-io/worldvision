@@ -68,7 +68,11 @@ const app = buildApp({
   store: new PgBallotStore(pool),
   verifyChallenge: async () => true,
   deviceHashSecret: 'demo-secret-demo',
-  limits: createLimits({ perIpPerMin: 120, perDevicePerMin: 30 }),
+  // Нагрузочный прогон идёт с одного адреса, поэтому лимиты поднимаются переменными (tools/load).
+  limits: createLimits({
+    perIpPerMin: Number(process.env.DEMO_LIMIT_PER_IP_PER_MIN ?? 120),
+    perDevicePerMin: Number(process.env.DEMO_LIMIT_PER_DEVICE_PER_MIN ?? 30),
+  }),
   checkDb: async () => true,
   event: { events, viewCacheMs: 500 },
   stream: new StreamHub({ events, publicUrl: PUBLIC }),
