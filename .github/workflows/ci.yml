@@ -29,7 +29,18 @@ jobs:
       - run: pnpm -r build
       - run: pnpm -r typecheck
       # Интеграционные тесты поднимают встроенный PostgreSQL сами, сервис БД не нужен.
-      - run: pnpm -r test
+      - name: Тесты
+        run: pnpm -r test 2>&1 | tee test-output.txt
+      # Упавший прогон видно прямо в отчёте о запуске, без скачивания логов.
+      - name: Вывод упавших тестов в отчёт
+        if: failure()
+        run: |
+          {
+            echo '## Тесты упали'
+            echo '```'
+            tail -n 120 test-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   docker:
     name: Сборка образа
