@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowed, caps, compare } from '../src/logic';
+import { allowed, caps, compare, filenameFrom } from '../src/logic';
 import type { ControlState } from '../src/types';
 
 const st = (o: Partial<ControlState> = {}, w: ControlState['window']['status'] = 'open'): ControlState => ({
@@ -36,9 +36,9 @@ describe('compare', () => {
 
 describe('caps', () => {
   it('роли → разделы', () => {
-    expect(caps(['director'])).toEqual({ show: true, ballots: false, quarantine: false, audit: false, contestants: false, events: false });
-    expect(caps(['admin'])).toEqual({ show: false, ballots: true, quarantine: true, audit: true, contestants: true, events: true });
-    expect(caps(['auditor'])).toEqual({ show: false, ballots: true, quarantine: false, audit: true, contestants: false, events: false });
+    expect(caps(['director'])).toEqual({ show: true, ballots: false, quarantine: false, audit: false, exports: false, contestants: false, events: false });
+    expect(caps(['admin'])).toEqual({ show: false, ballots: true, quarantine: true, audit: true, exports: true, contestants: true, events: true });
+    expect(caps(['auditor'])).toEqual({ show: false, ballots: true, quarantine: false, audit: true, exports: true, contestants: false, events: false });
     expect(caps(['director', 'admin']).quarantine).toBe(true);
   });
 });
@@ -106,5 +106,27 @@ describe('конфиг: помощники формы', () => {
     expect(configLock({ status: 'live', windowStatus: 'open' })).toBe('window');
     expect(configLock({ status: 'live', windowStatus: 'closed' })).toBe('window');
     expect(configLock({ status: 'finished', windowStatus: 'closed' })).toBe('frozen');
+  });
+});
+
+describe('имя файла выгрузки', () => {
+  it('берётся из Content-Disposition', () => {
+    expect(filenameFrom('attachment; filename="ballots-Demo-2026.csv"', 'x.txt')).toBe('ballots-Demo-2026.csv');
+  });
+  it('без заголовка, с путём или со скрытым именем — запасное', () => {
+    expect(filenameFrom(null, 'report.json')).toBe('report.json');
+    expect(filenameFrom('attachment', 'report.json')).toBe('report.json');
+    expect(filenameFrom('attachment; filename=""', 'report.json')).toBe('report.json');
+    expect(filenameFrom('attachment; filename="../../.ssh/authorized_keys"', 'report.json')).toBe('report.json');
+    expect(filenameFrom('attachment; filename="a\\b.csv"', 'report.json')).toBe('report.json');
+    expect(filenameFrom('attachment; filename=".bashrc"', 'report.json')).toBe('report.json');
+  });
+});
+
+describe('журнал: строки выгрузок', () => {
+  it('действия export.* подписаны по-русски', () => {
+    const row = (action: string) => ({ id: 1, ts: '2026-12-23T10:00:00Z', actor: 'boss', action, payload: {} });
+    expect(auditLine(row('export.ballots_csv'))).toContain('Выгрузка журнала голосов');
+    expect(auditLine(row('export.report'))).toContain('Выгрузка отчёта');
   });
 });

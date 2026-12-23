@@ -44,18 +44,36 @@ export function compare(s: ControlState): CompareRow[] {
 }
 
 /** Что видит и может делать пользователь с этими ролями (сервер всё равно проверяет сам). */
-export interface Caps { show: boolean; ballots: boolean; quarantine: boolean; audit: boolean; contestants: boolean; events: boolean }
+export interface Caps { show: boolean; ballots: boolean; quarantine: boolean; audit: boolean; exports: boolean; contestants: boolean; events: boolean }
 
 export function caps(roles: readonly Role[]): Caps {
   const has = (r: Role) => roles.includes(r);
-  return { show: has('director'), ballots: has('admin') || has('auditor'), quarantine: has('admin'), audit: has('admin') || has('auditor'), contestants: has('admin'), events: has('admin') };
+  return { show: has('director'), ballots: has('admin') || has('auditor'), quarantine: has('admin'), audit: has('admin') || has('auditor'), exports: has('admin') || has('auditor'), contestants: has('admin'), events: has('admin') };
 }
 
 export const ROLE_LABEL: Record<Role, string> = { director: 'режиссёр', admin: 'администратор', auditor: 'аудитор' };
 
+export const EXPORTS = [
+  { kind: 'ballots_csv', label: 'Журнал голосов (CSV)', hint: 'Все бюллетени события: места, баллы, карантин, хэш' },
+  { kind: 'report', label: 'Итоговый отчёт (JSON)', hint: 'Raw рядом с тем, что на табло, и проверка цепочки' },
+  { kind: 'audit_log', label: 'Журнал действий (CSV)', hint: 'Кто и что делал на пульте' },
+] as const;
+
+export type ExportKind = (typeof EXPORTS)[number]['kind'];
+
+/**
+ * Имя файла из Content-Disposition. Имя приходит с сервера, но в браузере оно попадёт
+ * в атрибут download, поэтому путь в нём не принимаем — только простое имя.
+ */
+export function filenameFrom(header: string | null | undefined, fallback: string): string {
+  const name = /filename="([^"]*)"/.exec(header ?? '')?.[1]?.trim();
+  return name && !/[\\/]/.test(name) && !name.startsWith('.') ? name : fallback;
+}
+
 const ACTION_LABEL: Record<string, string> = {
   'window.open': 'Окно открыто', 'window.close': 'Окно закрыто', 'scene.set': 'Сцена', 'overlay.set': 'Оверлей',
   'finale.start': 'Финал запущен', 'finale.reset': 'Финал сброшен', 'quarantine.on': 'Карантин', 'quarantine.off': 'Карантин снят', 'chain.check': 'Проверка цепочки',
+  'export.ballots_csv': 'Выгрузка журнала голосов', 'export.report': 'Выгрузка отчёта', 'export.audit_log': 'Выгрузка журнала действий', 'export.chain_check': 'Проверка цепочки (выгрузка)',
 };
 
 /** Человекочитаемая строка журнала. */

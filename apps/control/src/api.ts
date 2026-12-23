@@ -1,4 +1,5 @@
 import type { ApiResult, AuditItem, BallotItem, ChainCheck, ControlState, Me } from './types';
+import { filenameFrom, type ExportKind } from './logic';
 
 async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, body?: unknown): Promise<ApiResult<T>> {
   try {
@@ -13,6 +14,22 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, b
     try { json = text ? JSON.parse(text) : null; } catch { /* не JSON */ }
     if (res.ok) return { ok: true, data: json as T };
     return { ok: false, status: res.status, code: json?.code ?? 'error', message: json?.message ?? `Ошибка ${res.status}`, ...(Array.isArray(json?.errors) ? { errors: json.errors } : {}) };
+  } catch {
+    return { ok: false, status: 0, code: 'network', message: 'Нет связи с сервером' };
+  }
+}
+
+/** Выгрузка — файл, а не JSON: ответ забираем целиком и отдаём браузеру с именем от сервера. */
+export async function exportFile(kind: ExportKind): Promise<ApiResult<{ blob: Blob; filename: string }>> {
+  try {
+    const res = await fetch(`/api/admin/export?kind=${kind}`, { credentials: 'same-origin' });
+    if (!res.ok) {
+      const text = await res.text();
+      let json: any = null;
+      try { json = text ? JSON.parse(text) : null; } catch { /* не JSON */ }
+      return { ok: false, status: res.status, code: json?.code ?? 'error', message: json?.message ?? `Ошибка ${res.status}` };
+    }
+    return { ok: true, data: { blob: await res.blob(), filename: filenameFrom(res.headers.get('content-disposition'), `${kind}.txt`) } };
   } catch {
     return { ok: false, status: 0, code: 'network', message: 'Нет связи с сервером' };
   }

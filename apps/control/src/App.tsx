@@ -5,7 +5,7 @@ import { Contestants } from './Contestants';
 import { EventTab } from './EventTab';
 import { ConfirmBox, type Confirm } from './Confirm';
 import { qrSvg } from '@worldvision/qr';
-import { SCENES, WINDOW_LABEL, allowed, auditLine, caps, compare, ROLE_LABEL, toggleId } from './logic';
+import { EXPORTS, SCENES, WINDOW_LABEL, allowed, auditLine, caps, compare, ROLE_LABEL, toggleId, type ExportKind } from './logic';
 import type { ApiResult, AuditItem, BallotItem, ChainCheck, ControlState, Me, Overlay } from './types';
 
 /** SVG для печати карточек: тот же постоянный QR (без ?c=), что и на экране. */
@@ -16,6 +16,43 @@ export function downloadQr(url: string): void {
   a.download = 'worldvision-qr.svg';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Отдать браузеру готовый файл под именем, которое прислал сервер. */
+function saveBlob(blob: Blob, filename: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function Exports({ onResult }: { onResult: (r: ApiResult<unknown>) => void }) {
+  const [busy, setBusy] = useState<ExportKind | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const run = async (kind: ExportKind) => {
+    setBusy(kind);
+    const r = await api.exportFile(kind);
+    setBusy(null);
+    onResult(r);
+    if (r.ok) { saveBlob(r.data.blob, r.data.filename); setDone(r.data.filename); }
+  };
+  return (
+    <Panel title="Выгрузки">
+      <div class="actions wrap-btn">
+        {EXPORTS.map((x) => (
+          <button key={x.kind} disabled={busy !== null} title={x.hint} onClick={() => run(x.kind)}>
+            {busy === x.kind ? 'Готовим…' : x.label}
+          </button>
+        ))}
+      </div>
+      <ul class="hint">
+        {EXPORTS.map((x) => <li key={x.kind}><b>{x.label}</b> — {x.hint}</li>)}
+      </ul>
+      <p class="hint">Устройства в выгрузке — только анонимные отпечатки: ни идентификатора устройства, ни IP там нет. Отчёт берёт «на табло» из текущего кадра, поэтому снимайте его после финала.</p>
+      {done && <p class="hint">Скачано: <code>{done}</code></p>}
+    </Panel>
+  );
 }
 
 function Panel({ title, children }: { title: string; children: ComponentChildren }) {
@@ -297,6 +334,7 @@ export function App() {
 
       {c.ballots && <Ballots canQuarantine={c.quarantine} requireApprover={s.quarantineRequiresApprover} onResult={(r) => { setErr(r.ok ? null : r.message); refresh(); }} />}
       {c.audit && <Audit />}
+      {c.exports && <Exports onResult={reportRes} />}
       </>}
 
       {confirm && <ConfirmBox c={confirm} onClose={(r) => { setConfirm(null); if (r) { setErr(r.ok ? null : r.message); refresh(); } }} />}
