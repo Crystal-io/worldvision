@@ -1,0 +1,639 @@
+openapi: 3.1.0
+info:
+  title: WorldVision API
+  version: 0.1.0
+  description: |
+    Контракт API платформы live-голосования. Версия 0.1, 2026-12-23, черновик.
+    Смысл и правила: ARCHITECTURE.md §4–§10. Решения: docs/10, ADR: docs/13.
+    Табло получает кадры по WebSocket/SSE (см. описание в x-realtime).
+servers:
+  - url: https://{host}/api/v1
+    variables:
+      host: { default: example.invalid }
+tags:
+  - name: voter
+  - name: board
+  - name: control
+  - name: admin
+paths:
+  /event:
+    get:
+      tags: [voter]
+      summary: Состояние события для страницы голосования
+      description: Публично. Фото и имя возвращаются только при действующем согласии (BR-06, CN-01).
+      parameters:
+        - { name: c, in: query, required: false, schema: { type: string }, description: "Код участника для предвыбора; неизвестный код игнорируется" }
+        - { name: Accept-Language, in: header, schema: { type: string } }
+        - { name: X-Device-Id, in: header, required: false, schema: { type: string, minLength: 8, maxLength: 128 }, description: "Если передан, в ответе заполняется voted" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventPublic" }
+        "404": { $ref: "#/components/responses/NoActiveEvent" }
+  /ballots:
+    post:
+      tags: [voter]
+      summary: Отправить бюллетень
+      description: |
+        Идемпотентно по `voteId`. Ответ «принято» только после записи в журнал (RPO = 0).
+        Бюллетень принимается в состоянии окна `open` и в течение `voting.graceSec` после закрытия,
+        если `sentAt` раньше закрытия (D-25).
+      parameters:
+        - { name: X-Turnstile-Token, in: header, required: true, schema: { type: string } }
+        - { name: X-Device-Id, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 }, description: "Анонимный постоянный идентификатор устройства; сервер хранит только HMAC" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BallotRequest" }
+      responses:
+        "201":
+          description: Принят
+          content: { application/json: { schema: { $ref: "#/components/schemas/BallotAccepted" } } }
+        "200":
+          description: Повтор с тем же voteId, запись уже есть
+          content: { application/json: { schema: { $ref: "#/components/schemas/BallotAccepted" } } }
+        "403":
+          description: Окно не открыто или закрыто, либо проверка защиты не пройдена
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "409":
+          description: Это устройство уже голосовало другим бюллетенем
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422":
+          description: Неверный бюллетень (число выборов, дубль участника, неизвестный участник, канал)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /stream:
+    get:
+      tags: [board]
+      summary: Поток кадров табло (SSE; WebSocket — `/ws`, те же сообщения)
+      x-realtime:
+        note: "Первое сообщение — snapshot, далее frame с растущим seq; кадр уходит только при изменении (по умолчанию тик 200 мс, во время финала — каждый тик). При разрыве EventSource переподключается сам (retry: 2000) и получает новый snapshot. Каждые 15 с — событие hb (пустые данные): по нему клиент понимает, что связь жива. Лимит одновременных подключений 50: сверх него событие error с code too_many_viewers. Если активного события нет, сообщений нет."
+      responses:
+        "200":
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/BoardMessage" }
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Вход сотрудника (пароль + одноразовый код TOTP)
+      description: "Ставит HttpOnly-cookie wv_session (SameSite=Strict, Path=/api, Secure, 8 ч). Не более 10 попыток на логин и 20 с IP за 15 минут. Ошибка всегда одинаковая — не раскрывает, что именно неверно. Код действует один раз."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [username, password, code], properties: { username: { type: string }, password: { type: string }, code: { type: string, pattern: "^[0-9]{6}$" } } } } }
+      responses:
+        "200": { description: "{ username, roles, expiresAt }" }
+        "401": { description: Неверный логин, пароль или код, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: Нет обязательных полей, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Выход (сессия отзывается на сервере)
+      responses:
+        "200": { description: OK }
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: Текущая сессия
+      security: [{ session: [director, admin, auditor] }]
+      responses:
+        "200": { description: "{ username, roles, expiresAt }" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/window/{action}:
+    post:
+      tags: [control]
+      summary: Открыть или закрыть окно голосования
+      security: [{ session: [director] }]
+      parameters:
+        - { name: action, in: path, required: true, schema: { type: string, enum: [open, close] } }
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/Confirm" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WindowState" } } } }
+        "409": { description: Недопустимый переход (повторное открытие закрытого окна запрещено), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/window/timer:
+    post:
+      tags: [control]
+      summary: Обратный отсчёт на экране QR (только показ; окно закрывает режиссёр)
+      security: [{ session: [director] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [seconds], properties: { seconds: { type: [integer, "null"], minimum: 10, maximum: 7200, description: "null — убрать таймер" } } } } }
+      responses:
+        "200": { description: "{ closeAt }" }
+        "409": { description: Окно не открыто (window_not_open) }
+        "422": { description: Неверное значение }
+  /control/qr:
+    post:
+      tags: [control]
+      summary: Предвыбор участника в QR на экране (?c=); null — общий QR
+      security: [{ session: [director] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: [string, "null"] } } } } }
+      responses:
+        "200": { description: "{ code, url }" }
+        "422": { description: Нет такого активного участника }
+  /control/scene:
+    post:
+      tags: [control]
+      summary: Сменить сцену табло
+      security: [{ session: [director] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scene]
+              properties:
+                scene: { $ref: "#/components/schemas/Scene" }
+      responses:
+        "200": { description: OK }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/finale/start:
+    post:
+      tags: [control]
+      summary: Запустить финал (двойное подтверждение)
+      security: [{ session: [director] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/Confirm" }
+                - type: object
+                  properties:
+                    targetOverride: { type: integer, minimum: 0, description: "Ручной target (D-19); пусто — вычисляет движок" }
+      responses:
+        "200": { description: Финал запущен }
+        "409": { description: Окно открыто, режим не позволяет или финал уже запущен, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/finale/reset:
+    post:
+      tags: [control]
+      summary: Сбросить финал (только в репетиции)
+      security: [{ session: [director] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Confirm" } } }
+      responses:
+        "200": { description: Финал сброшен, сцена — табло }
+        "409": { description: Событие не в репетиции, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/overlay:
+    post:
+      tags: [control]
+      summary: Включить или снять freeze / blackout / emergency
+      security: [{ session: [director] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [overlay, on]
+              properties:
+                overlay: { type: string, enum: [freeze, blackout, emergency] }
+                on: { type: boolean }
+      responses:
+        "200": { description: OK }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/quarantine:
+    post:
+      tags: [control]
+      summary: Поставить или снять карантин с бюллетеней
+      security: [{ session: [admin] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ballotIds, quarantined, reason]
+              properties:
+                ballotIds: { type: array, items: { type: string, format: uuid }, minItems: 1 }
+                quarantined: { type: boolean }
+                reason: { type: string, minLength: 3 }
+                approvedBy: { type: string, description: "Второй подтверждающий, если включено в конфиге" }
+      responses:
+        "200": { description: "{ changed, requested }; повтор той же пометки ничего не меняет (changed 0)" }
+        "404": { description: Часть бюллетеней не найдена в текущем раунде }
+        "422": { description: "Нет причины (≥3 символов) или approvedBy при quarantine.requireApprover" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/ballots:
+    get:
+      tags: [control]
+      summary: Последние бюллетени текущего раунда (для карантина)
+      security: [{ session: [admin] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: quarantined, in: query, schema: { type: string, enum: ["1"] }, description: "Только в карантине" }
+      responses:
+        "200": { description: "items: id, seq, createdAt, device (8 hex), picks [{code, points}], quarantined, reason" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/audit:
+    get:
+      tags: [control]
+      summary: Журнал действий (audit_log), новые первыми
+      security: [{ session: [admin, auditor] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200": { description: "items: id, ts, actor, action, payload" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/chain-check:
+    get:
+      tags: [control]
+      summary: Проверка хэш-цепочки бюллетеней события (результат пишется в аудит)
+      security: [{ session: [admin, auditor] }]
+      responses:
+        "200": { description: "{ ok, count, brokenAtSeq }" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /control/state:
+    get:
+      tags: [control]
+      summary: Состояние для пульта (метрики, raw и display рядом)
+      security: [{ session: [director, admin, auditor] }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ControlState" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /admin/events:
+    get:
+      tags: [admin]
+      summary: Список событий (новые первыми) и рабочее событие админки
+      security: [{ session: [admin] }]
+      responses:
+        "200": { description: "{ workingEventId, items: [{ id, name, status, configVersion, createdAt, windowStatus }] }" }
+    post:
+      tags: [admin]
+      summary: Создать событие (черновик, версия настроек 1, раунд окна)
+      description: "Тело: { name, config? }. Недостающие настройки берутся по умолчанию; в БД сохраняется полная конфигурация."
+      security: [{ session: [admin] }]
+      responses:
+        "201": { description: Событие }
+        "422": { description: "Название или конфигурация не прошли проверку: code config_invalid, errors [{ path, message }]" }
+  /admin/events/{id}:
+    get:
+      tags: [admin]
+      summary: Событие с конфигурацией
+      security: [{ session: [admin] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: "{ id, name, status, configVersion, windowStatus, config, activeContestants, liveBallots }" }
+        "404": { description: Не найдено }
+    patch:
+      tags: [admin]
+      summary: Переименовать
+      security: [{ session: [admin] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Событие }
+        "409": { description: Событие завершено (event_frozen) }
+  /admin/events/{id}/config:
+    put:
+      tags: [admin]
+      summary: Сохранить конфигурацию (новая версия)
+      description: |
+        Тело — EventConfig. `baseVersion` — версия, которую правили (защита от затирания чужих правок).
+        Проверки: шкала не короче числа выборов и не возрастает; при features.equalize нужна надпись финала на первом языке;
+        неизвестные разделы и настройки отклоняются; ссылки в texts — только http(s).
+        scoring.* и features.* неизменяемы при открытом окне (BRQ-03a) и у боевого события после закрытия окна.
+        Первое сохранение переводит draft в configured. Каждая версия хранится (event_config_versions) и пишется в audit_log.
+      security: [{ session: [admin] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: baseVersion, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/EventConfig" } } }
+      responses:
+        "200": { description: "{ version, status, config }" }
+        "409": { description: "version_conflict (currentVersion), window_open, event_frozen" }
+        "422": { description: "config_invalid: errors [{ path, message }]" }
+  /admin/events/{id}/config/versions:
+    get:
+      tags: [admin]
+      summary: История версий конфигурации (новые первыми)
+      security: [{ session: [admin] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: "{ items: [{ version, config, actor, ts }] }" }
+  /admin/events/{id}/status:
+    post:
+      tags: [admin]
+      summary: Сменить статус события
+      description: |
+        Допустимо: configured→rehearsal; rehearsal→live (двойное подтверждение; если репетиционное окно уже открывали — заводится новый раунд);
+        rehearsal→configured; live→finished (окно закрыто, двойное подтверждение); live→rehearsal (только без боевых бюллетеней); finished→archived.
+        draft→configured происходит само при первом сохранении конфигурации.
+        Для rehearsal и live: активных участников не меньше числа выборов; другого события в репетиции или бою нет.
+        Смена статуса сбрасывает сцену, оверлей, финал, таймер и предвыбор QR на табло.
+      security: [{ session: [admin] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [to, confirmed], properties: { to: { type: string, enum: [configured, rehearsal, live, finished, archived] }, confirmed: { type: boolean }, confirmedTwice: { type: boolean } } } } }
+      responses:
+        "200": { description: Событие после перехода }
+        "409": { description: "invalid_transition, not_enough_contestants, another_event_active, window_not_closed, window_open, has_live_ballots" }
+        "422": { description: confirm_required }
+  /admin/contestants:
+    get:
+      tags: [admin]
+      summary: Список участников (admin и director — только чтение). Параметр `event` во всех маршрутах участников; по умолчанию рабочее событие
+      security: [{ session: [admin, director] }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Contestant" } } } } }
+    post:
+      tags: [admin]
+      summary: Создать или импортировать участников
+      security: [{ session: [admin] }]
+      description: "Всё или ничего. Только пока окно голосования не открывалось. Новые участники без согласий (CN-01)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: array, items: { $ref: "#/components/schemas/ContestantInput" }, maxItems: 200 }
+      responses:
+        "201": { description: "{ items: [участники с id и consents] }" }
+        "409": { description: Окно уже открывалось (window_started), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: Дубль кода (code_duplicate, code_taken) или неверные поля, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /admin/contestants/{id}:
+    patch:
+      tags: [admin]
+      summary: Изменить участника
+      description: "code, country, order, active — только пока окно не открывалось (иначе у зрителей меняется список посреди голосования). name, photoKey, flag — всегда. Участников не удаляем: на них ссылаются бюллетени, вместо этого active=false."
+      security: [{ session: [admin] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { code: { type: string }, country: { type: string }, name: { type: string }, order: { type: integer }, photoKey: { type: [string, "null"] }, flag: { type: [string, "null"] }, active: { type: boolean } } } } }
+      responses:
+        "200": { description: Участник после изменения }
+        "404": { description: Не найден }
+        "409": { description: Окно уже открывалось (window_started) }
+        "422": { description: Неверные поля или код занят }
+  /admin/contestants/{id}/consents:
+    post:
+      tags: [admin]
+      summary: Записать согласие или отзыв (журнал согласий)
+      security: [{ session: [admin] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConsentRecordInput" } } }
+      responses:
+        "201": { description: Записано }
+        "404": { description: Участник не найден }
+        "422": { description: "Нет способа подтверждения (CN-04), версии текста или срок уже прошёл" }
+    get:
+      tags: [admin]
+      summary: История согласий участника (журнал CN-06), новые первыми
+      security: [{ session: [admin] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "{ items: [{ id, purpose, granted, textVersion, method, proofRef, actor, ts, expiresAt }] }" }
+        "404": { description: Участник не найден }
+  /admin/export:
+    get:
+      tags: [admin]
+      summary: Экспорт журнала, отчёта и проверка цепочки
+      security: [{ session: [admin, auditor] }]
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [ballots_csv, report, audit_log, chain_check] } }
+      responses:
+        "200": { description: Файл или результат проверки }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: wv_session
+      description: Сессия пульта (пароль + TOTP, ADR-013; passkey — позже). Роли director, admin, auditor (jury — с R2).
+  responses:
+    Unauthorized: { description: Нет сессии (401) или недостаточно прав (403), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    RateLimited: { description: Превышен лимит, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    NoActiveEvent: { description: Активного события нет, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [window_not_open, window_closed, challenge_failed, already_voted, invalid_ballot, rate_limited, unauthorized, forbidden, conflict, validation, no_active_event]
+        message: { type: string }
+        details: { type: object, additionalProperties: true }
+    Scene: { type: string, enum: [idle, intro, board, fight, finale, winner, emergency, blackout, qr] }
+    Confirm:
+      type: object
+      properties:
+        confirmed: { type: boolean }
+        confirmedTwice: { type: boolean, description: "Для критичных действий (финал, смена режима)" }
+    WindowState:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [not_open, open, closed] }
+        opensAt: { type: [string, "null"], format: date-time }
+        closesAt: { type: [string, "null"], format: date-time }
+        graceSec: { type: integer }
+    EventPublic:
+      type: object
+      required: [eventId, window, scoring, contestants]
+      properties:
+        eventId: { type: string, format: uuid }
+        name: { type: string }
+        window: { $ref: "#/components/schemas/WindowState" }
+        scoring:
+          type: object
+          properties:
+            scale: { type: array, items: { type: integer }, description: "Баллы по местам, уже обрезаны до picksPerBallot" }
+            picksPerBallot: { type: integer, minimum: 1, maximum: 10 }
+            allowPartial: { type: boolean }
+        locales: { type: array, items: { type: string } }
+        texts: { type: object, additionalProperties: { type: string }, description: "Подсказки, ссылки на правила и privacy notice" }
+        preselect: { type: [string, "null"], description: "Код участника из ?c=, если известен" }
+        voted: { type: boolean, description: "Это устройство уже голосовало в раунде" }
+        contestants: { type: array, items: { $ref: "#/components/schemas/ContestantPublic" } }
+    ContestantPublic:
+      type: object
+      required: [code, country, order]
+      properties:
+        code: { type: string }
+        country: { type: string }
+        name: { type: [string, "null"], description: "null, если нет согласия на показ имени" }
+        photoUrl: { type: [string, "null"], description: "null, если нет согласия на фото: клиент показывает нейтральный аватар" }
+        flag: { type: string }
+        order: { type: integer }
+    BallotRequest:
+      type: object
+      required: [voteId, picks, sentAt]
+      properties:
+        voteId: { type: string, format: uuid }
+        sentAt: { type: string, format: date-time }
+        picks:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: "Упорядочено, индекс 0 — первое место"
+          items:
+            type: object
+            required: [code]
+            properties:
+              code: { type: string }
+    BallotAccepted:
+      type: object
+      required: [voteId, status]
+      properties:
+        voteId: { type: string, format: uuid }
+        status: { type: string, enum: [accepted, duplicate] }
+        votedCount: { type: [integer, "null"], description: "Счётчик «проголосовало N», если включён" }
+    BoardMessage:
+      type: object
+      required: [type, seq]
+      properties:
+        type: { type: string, enum: [snapshot, frame] }
+        seq: { type: integer }
+        ts: { type: string, format: date-time }
+        mode: { type: string, enum: [real, equalize] }
+        phase: { type: string, enum: [live, finale] }
+        scene: { $ref: "#/components/schemas/Scene" }
+        overlay: { type: [string, "null"], enum: [freeze, blackout, emergency, null] }
+        finaleT: { type: [number, "null"], minimum: 0, maximum: 1 }
+        banner: { type: [string, "null"] }
+        qr:
+          type: [object, "null"]
+          description: "Только в сцене qr. Ссылка постоянная, без данных события (BR-14); ?c= — предвыбор участника."
+          properties:
+            url: { type: string }
+            closeAt: { type: [string, "null"], format: date-time, description: "Плановое закрытие окна для обратного отсчёта (по часам сервера; клиент считает сдвиг по ts)" }
+            voted: { type: [integer, "null"], description: "«Проголосовало N», если display.qrShowVoted = true" }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [code, rank, score]
+            properties:
+              code: { type: string }
+              rank: { type: integer }
+              score: { type: integer, description: "display, не raw" }
+              name: { type: [string, "null"] }
+              photoUrl: { type: [string, "null"] }
+              flag: { type: string }
+    ControlState:
+      type: object
+      properties:
+        eventStatus: { type: string, enum: [draft, configured, rehearsal, live, finished, archived] }
+        window: { $ref: "#/components/schemas/WindowState" }
+        scene: { $ref: "#/components/schemas/Scene" }
+        phase: { type: string }
+        mode: { type: string, enum: [real, equalize] }
+        ballots: { type: integer }
+        quarantined: { type: integer }
+        voteUrl: { type: string, description: "Постоянная ссылка из QR (PUBLIC_URL)" }
+        qr: { type: object, properties: { code: { type: [string, "null"] }, closeAt: { type: [string, "null"], format: date-time } } }
+        boardsConnected: { type: integer }
+        p95Ms: { type: number }
+        raw: { type: array, items: { type: object, properties: { code: { type: string }, points: { type: integer } } } }
+        display: { type: array, items: { type: object, properties: { code: { type: string }, points: { type: integer } } } }
+    EventConfig:
+      type: object
+      required: [scoring, features]
+      properties:
+        voting:
+          type: object
+          properties:
+            windowCloseAt: { type: [string, "null"], format: date-time }
+            graceSec: { type: integer, minimum: 0, maximum: 60, default: 5 }
+        scoring:
+          type: object
+          required: [scale, picksPerBallot]
+          properties:
+            scale: { type: array, items: { type: integer, minimum: 0 }, minItems: 1 }
+            picksPerBallot: { type: integer, minimum: 1, maximum: 10, default: 5 }
+            allowPartial: { type: boolean, default: false }
+        channels:
+          type: object
+          properties:
+            venue: { type: object, properties: { enabled: { type: boolean } } }
+            online: { type: object, properties: { enabled: { type: boolean }, weight: { type: number } } }
+        sources:
+          type: object
+          properties:
+            audience: { type: object, properties: { weight: { type: number } } }
+            jury: { type: object, properties: { enabled: { type: boolean }, minJudges: { type: integer, minimum: 3 }, weight: { type: number } } }
+        features:
+          type: object
+          properties:
+            equalize: { type: boolean, default: false }
+        equalize:
+          type: object
+          properties:
+            strategy: { type: string, enum: [converge_to_max, converge_to_mean, fixed_target], default: converge_to_max }
+            finaleDurationSec: { type: integer, minimum: 5 }
+            easing: { type: string }
+            target: { type: [integer, "null"] }
+            banner: { type: object, additionalProperties: { type: string } }
+        scoreboard:
+          type: object
+          properties:
+            refreshMs: { type: integer, minimum: 100 }
+            topN: { type: integer, minimum: 1 }
+            topHighlight: { type: integer, minimum: 0 }
+            freezeAllowed: { type: boolean }
+        limits:
+          type: object
+          properties:
+            perIpPerMin: { type: integer }
+            perDevicePerRound: { type: integer, const: 1 }
+        locales: { type: array, items: { type: string } }
+      description: |
+        Валидация (сервер): len(scale) >= picksPerBallot; при features.equalize = true обязателен equalize.banner;
+        scoring.* и features.* неизменяемы при открытом окне.
+    Contestant:
+      allOf:
+        - { $ref: "#/components/schemas/ContestantInput" }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            consents:
+              type: object
+              description: Действующие согласия по целям
+              properties:
+                name_country: { type: boolean }
+                photo: { type: boolean }
+                media: { type: boolean }
+                archive: { type: boolean }
+    ContestantInput:
+      type: object
+      required: [code, country, name, order]
+      properties:
+        code: { type: string, pattern: "^[A-Za-z0-9_-]{1,16}$" }
+        country: { type: string, pattern: "^[A-Z]{2}$" }
+        name: { type: string }
+        order: { type: integer }
+        photoKey: { type: [string, "null"] }
+        flag: { type: [string, "null"] }
+        active: { type: boolean, default: true }
+    ConsentRecordInput:
+      type: object
+      required: [purpose, granted, textVersion, method]
+      properties:
+        purpose: { type: string, enum: [name_country, photo, media, archive] }
+        granted: { type: boolean }
+        textVersion: { type: string }
+        method: { type: string }
+        proofRef: { type: [string, "null"] }
+        expiresAt: { type: [string, "null"], format: date-time }

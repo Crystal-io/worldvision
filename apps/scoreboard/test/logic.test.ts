@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { applyMessage, backoffMs, clock, remainingMs, initialState, parseMessage, rowLabel, viewOf, winners } from '../src/logic';
+import type { BoardMessage, Row } from '../src/types';
+
+const row = (code: string, rank: number, name: string | null = null): Row => ({ code, rank, score: 0, name, photoUrl: null });
+const msg = (over: Partial<BoardMessage> = {}): BoardMessage => ({
+  type: 'frame', seq: 1, ts: '', mode: 'real', phase: 'live', scene: 'board', overlay: null, finaleT: null, banner: null, rows: [], qr: null, ...over,
+});
+
+describe('parseMessage', () => {
+  it('разбирает snapshot и frame', () => {
+    expect(parseMessage('frame', JSON.stringify(msg({ seq: 5 })))?.seq).toBe(5);
+    expect(parseMessage('snapshot', JSON.stringify(msg()))?.type).toBe('snapshot');
+  });
+  it('мусор и чужие события → null', () => {
+    expect(parseMessage('frame', '{oops')).toBeNull();
+    expect(parseMessage('frame', '{"seq":1}')).toBeNull();
+    expect(parseMessage('error', JSON.stringify(msg()))).toBeNull();
+  });
+});
+
+describe('applyMessage', () => {
+  it('старый frame игнорируется, snapshot заменяет всегда', () => {
+    let s = applyMessage(initialState, msg({ seq: 5 }));
+    expect(s.link).toBe('live');
+    expect(applyMessage(s, msg({ seq: 4 })).msg?.seq).toBe(5);
+    s = applyMessage(s, msg({ type: 'snapshot', seq: 1 }));
+    expect(s.msg?.seq).toBe(1);
+  });
+});
+
+describe('viewOf', () => {
+  it('сцены и оверлеи', () => {
+    expect(viewOf(null)).toBe('title');
+    expect(viewOf(msg({ scene: 'idle' }))).toBe('title');
+    expect(viewOf(msg({ scene: 'board' }))).toBe('board');
+    expect(viewOf(msg({ scene: 'fight' }))).toBe('board');
+    expect(viewOf(msg({ scene: 'winner' }))).toBe('winner');
+    expect(viewOf(msg({ overlay: 'blackout' }))).toBe('black');
+    expect(viewOf(msg({ overlay: 'emergency', scene: 'board' }))).toBe('emergency');
+    expect(viewOf(msg({ overlay: 'freeze' }))).toBe('board');
+  });
+});
+
+describe('утилиты', () => {
+  it('rowLabel: без согласия — код', () => {
+    expect(rowLabel(row('UA', 1, 'Аня'))).toBe('Аня');
+    expect(rowLabel(row('UA', 1))).toBe('UA');
+  });
+  it('winners: ничья за 1-е место', () => {
+    expect(winners([row('A', 1), row('B', 1), row('C', 3)]).map((r) => r.code)).toEqual(['A', 'B']);
+  });
+  it('backoff растёт и ограничен 8 с', () => {
+    expect([0, 1, 2, 3, 4, 9].map(backoffMs)).toEqual([1000, 2000, 4000, 8000, 8000, 8000]);
+  });
+});
+
+describe('экранный QR', () => {
+  it('сцена qr без данных QR показывает заставку, с данными — QR', () => {
+    expect(viewOf(msg({ scene: 'qr' }))).toBe('board');
+    expect(viewOf(msg({ scene: 'qr', qr: { url: 'https://v.org/', closeAt: null, voted: null } }))).toBe('qr');
+    expect(viewOf(msg({ scene: 'qr', overlay: 'blackout', qr: { url: 'https://v.org/', closeAt: null, voted: null } }))).toBe('black');
+  });
+  it('таймер не зависит от того, насколько часы экрана уходят от серверных', () => {
+    const serverNow = Date.parse('2026-12-24T20:00:00Z');
+    const closeAt = new Date(serverNow + 90_000).toISOString();
+    // часы экрана убежали на час вперёд
+    const skew = 3_600_000;
+    const receivedAt = serverNow + skew + 40; // 40 мс сетевой задержки
+    expect(remainingMs(closeAt, new Date(serverNow).toISOString(), receivedAt, receivedAt)).toBeCloseTo(90_000 + 40, -2);
+    expect(remainingMs(closeAt, new Date(serverNow).toISOString(), receivedAt, receivedAt + 30_000)).toBeCloseTo(60_000 + 40, -2);
+    // и отстали на 5 минут
+    const r2 = serverNow - 300_000;
+    expect(remainingMs(closeAt, new Date(serverNow).toISOString(), r2, r2 + 10_000)).toBe(80_000);
+  });
+  it('clock: м:сс, округление вверх, не уходит в минус', () => {
+    expect(clock(90_000)).toBe('1:30');
+    expect(clock(59_001)).toBe('1:00');
+    expect(clock(9_100)).toBe('0:10');
+    expect(clock(0)).toBe('0:00');
+    expect(clock(-5000)).toBe('0:00');
+  });
+  it('applyMessage запоминает момент получения', () => {
+    expect(applyMessage(initialState, msg({ seq: 3 }), 12345).at).toBe(12345);
+  });
+});
