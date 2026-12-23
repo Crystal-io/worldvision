@@ -39,10 +39,12 @@ export class PgBallotStore implements BallotStore {
 
   async insertBallot(n: NewBallot): Promise<InsertResult> {
     const c = await this.pool.connect();
-    const count = async () =>
+    // Счётчик проголосовавших держим строкой, а не count(*) по журналу: подсчёт идёт под
+    // блокировкой головы цепочки и сериализует все записи (нагрузочный прогон 23.12.2026).
+    const readCount = async () =>
       Number((await c.query(
-        `select count(*) from ballots where event_id=$1 and round_id=$2 and source='audience' and is_test=$3`,
-        [n.eventId, n.roundId, n.isTest])).rows[0].count);
+        'select votes from ballot_counters where event_id=$1 and round_id=$2 and is_test=$3',
+        [n.eventId, n.roundId, n.isTest])).rows[0]?.votes ?? 0);
     try {
       await c.query('begin');
       // Голова цепочки: создать при первом голосе и заблокировать (один писатель, ADR-008).
@@ -52,7 +54,7 @@ export class PgBallotStore implements BallotStore {
       const dup = await c.query('select device_hash from ballots where vote_id = $1', [n.voteId]);
       if (dup.rowCount) {
         const same = (dup.rows[0].device_hash as Buffer).toString('hex') === n.deviceHash;
-        const votedCount = await count();
+        const votedCount = same ? await readCount() : 0;
         await c.query('rollback');
         return same ? { kind: 'duplicate', votedCount } : { kind: 'device_conflict' };
       }
@@ -82,14 +84,19 @@ export class PgBallotStore implements BallotStore {
         }
         throw e;
       }
-      for (const [i, p] of n.picks.entries()) {
-        await c.query(
-          'insert into ballot_picks (ballot_id, event_id, rank, contestant_id, points) values ($1,$2,$3,$4,$5)',
-          [id, n.eventId, i + 1, p.contestantId, p.points],
-        );
-      }
+      // Все выборы одним запросом: каждый лишний round-trip здесь удерживает блокировку цепочки.
+      await c.query(
+        `insert into ballot_picks (ballot_id, event_id, rank, contestant_id, points)
+         select $1, $2, r.rank, r.contestant_id::uuid, r.points
+           from unnest($3::int[], $4::text[], $5::int[]) as r(rank, contestant_id, points)`,
+        [id, n.eventId, n.picks.map((_, i) => i + 1), n.picks.map((p) => p.contestantId), n.picks.map((p) => p.points)],
+      );
       await c.query('update chain_heads set last_seq = $2, last_hash = $3 where event_id = $1', [n.eventId, seq, Buffer.from(hashHex, 'hex')]);
-      const votedCount = await count();
+      const votedCount = Number((await c.query(
+        `insert into ballot_counters (event_id, round_id, is_test, votes) values ($1,$2,$3,1)
+         on conflict (event_id, round_id, is_test) do update set votes = ballot_counters.votes + 1
+         returning votes`,
+        [n.eventId, n.roundId, n.isTest])).rows[0].votes);
       await c.query('commit'); // ответ «принято» — только после COMMIT (RPO = 0)
       return { kind: 'accepted', votedCount };
     } catch (e) {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
@@ -27,7 +27,11 @@ beforeAll(async () => {
   await server.start();
   await server.createDatabase('wv');
   pool = new pg.Pool({ connectionString: `postgres://postgres:pw@localhost:${PORT}/wv` });
-  for (const f of ['0001_init.sql', '0002_staff_auth.sql']) await pool.query(readFileSync(resolve(import.meta.dirname, '../../../db/migrations', f), 'utf8'));
+  // Все миграции по порядку: новая попадает в тест сама, список руками не ведём.
+  const migrations = resolve(import.meta.dirname, '../../../db/migrations');
+  for (const f of readdirSync(migrations).filter((x) => x.endsWith('.sql')).sort()) {
+    await pool.query(readFileSync(resolve(migrations, f), 'utf8'));
+  }
   const e = (await pool.query(`insert into events(name,status,config) values ('t','live','{}') returning id`)).rows[0].id;
   await pool.query(`insert into rounds(event_id,status) values ($1,'open')`, [e]);
   for (const [i, c] of ['AA', 'BB', 'CC', 'DD', 'EE', 'FF'].entries()) {
@@ -367,5 +371,30 @@ describe('POST /api/ballots на PostgreSQL', () => {
       expect(await admin.workingEventId()).not.toBe(id);
       expect(await admin.renameEvent(id, 'Архивное', 'adm')).toBe(true);
     });
+  });
+
+  it('счётчик проголосовавших: растёт на единицу, повтор не считается, сходится с журналом', async () => {
+    const stored = async () => Number((await pool.query(
+      `select votes from ballot_counters where round_id=(select id from rounds limit 1) and not is_test`)).rows[0].votes);
+    const journal = async () => Number((await pool.query(
+      `select count(*) from ballots where source='audience' and not is_test`)).rows[0].count);
+
+    expect(await stored()).toBe(await journal()); // 32 после предыдущих тестов
+
+    const before = await stored();
+    const id = '88888888-8888-4888-8888-888888888888';
+    const first = await vote('device-cnt-1', id);
+    expect(first.json().votedCount).toBe(before + 1);
+
+    // Повтор с тем же voteId отдаёт тот же счёт и не увеличивает его.
+    const again = await vote('device-cnt-1', id);
+    expect(again.statusCode).toBe(200);
+    expect(again.json().votedCount).toBe(before + 1);
+
+    // Отклонённый бюллетень (устройство уже голосовало) счётчик не трогает.
+    expect((await vote('device-cnt-1')).statusCode).toBe(409);
+
+    expect(await stored()).toBe(before + 1);
+    expect(await stored()).toBe(await journal());
   });
 });

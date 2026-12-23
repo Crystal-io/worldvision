@@ -191,11 +191,22 @@ CREATE TABLE chain_heads (
 --   hash = sha256(prev_hash || canonical(ballot+picks)); INSERT ballots/picks; UPDATE chain_heads; COMMIT.
 -- Ответ «принято» отправляется только после COMMIT (RPO = 0, NFR-04).
 
+-- Число принятых бюллетеней (счётчик «проголосовало N» на табло, D-29).
+-- Отдельная строка вместо count(*) по журналу: подсчёт идёт под блокировкой головы цепочки,
+-- то есть сериализует все записи, и полный перебор замедлял бы приём тем сильнее, чем длиннее журнал.
+CREATE TABLE ballot_counters (
+  event_id uuid    NOT NULL REFERENCES events(id),
+  round_id uuid    NOT NULL,
+  is_test  boolean NOT NULL,
+  votes    integer NOT NULL DEFAULT 0 CHECK (votes >= 0),
+  PRIMARY KEY (event_id, round_id, is_test)
+);
+
 -- ---------- права ----------
 -- CREATE ROLE wv_app LOGIN;
 -- GRANT SELECT, INSERT ON ballots, ballot_picks, ballot_flags, consent_records, audit_log TO wv_app;
 -- GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO wv_app;
--- GRANT SELECT, INSERT, UPDATE ON events, contestants, rounds, chain_heads TO wv_app;
+-- GRANT SELECT, INSERT, UPDATE ON events, contestants, rounds, chain_heads, ballot_counters TO wv_app;
 -- GRANT SELECT, INSERT ON event_config_versions, display_frames TO wv_app;
 -- Удаление данных по политике хранения выполняет wv_owner отдельной процедурой с записью в audit_log.
 -- Сотрудники пульта и их сессии (ADR-013, US-406, NFR-23): пароль + TOTP, роли, сессия до 8 ч.
