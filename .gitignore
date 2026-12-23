@@ -4,3 +4,4 @@ dist/
 *.log
 *.timestamp-*.mjs
 static/
+totp-qr/

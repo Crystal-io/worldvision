@@ -10,11 +10,13 @@
     "migrate": "tsx --env-file-if-exists=../../.env src/migrate.ts",
     "user:create": "tsx --env-file-if-exists=../../.env src/auth/cli.ts",
     "test": "vitest run",
-    "demo": "tsx src/demo.ts"
+    "demo": "tsx src/demo.ts",
+    "totp:qr": "tsx --env-file-if-exists=../../.env src/auth/totp-qr.ts"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
     "@worldvision/engine": "workspace:*",
+    "@worldvision/qr": "workspace:*",
     "fastify": "^5.0.0",
     "pg": "^8.13.0"
   },

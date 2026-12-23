@@ -237,6 +237,9 @@ importers:
       '@worldvision/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@worldvision/qr':
+        specifier: workspace:*
+        version: link:../../packages/qr
       fastify:
         specifier: ^5.0.0
         version: 5.12.10

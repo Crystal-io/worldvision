@@ -1,0 +1,48 @@
+PS D:\Claude\Projects\WorldVision> pnpm --filter @worldvision/server user:create director director
+$ tsx --env-file-if-exists=../../.env src/auth/cli.ts director director
+(node:31568) Warning: SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'.
+In the next major version (pg-connection-string v3.0.0 and pg v9.0.0), these modes will adopt standard libpq semantics, 
+which have weaker security guarantees.
+To prepare for this change:
+- If you want the current behavior, explicitly use 'sslmode=verify-full'
+- If you want libpq compatibility now, use 'uselibpqcompat=true&sslmode=require'
+
+See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode definitions.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Логин:  director
+Роли:   director
+Пароль: bbTNnMd3sqT7iCnv   (показан один раз)
+TOTP:   otpauth://totp/WorldVision:director?secret=E6WFXTCVZN6377TPTAYK6SZCYQ4E7AEM&issuer=WorldVision&digits=6&period=30
+PS D:\Claude\Projects\WorldVision> pnpm --filter @worldvision/server user:create admin admin
+$ tsx --env-file-if-exists=../../.env src/auth/cli.ts admin admin
+(node:14316) Warning: SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'.
+In the next major version (pg-connection-string v3.0.0 and pg v9.0.0), these modes will adopt standard libpq semantics, 
+which have weaker security guarantees.
+
+To prepare for this change:
+- If you want the current behavior, explicitly use 'sslmode=verify-full' 
+- If you want libpq compatibility now, use 'uselibpqcompat=true&sslmode=require'equire'
+                                                                         mode definitions.
+See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL 
+mode definitions.
+(Use `node --trace-warnings ...` to show where the warning was created)  
+Логин:  admin
+Роли:   admin                                                            LKGXJH5&issuer=WorldVision&digits=6&period=30  
+Пароль: T0e5ugHdA-JcPbf5   (показан один раз)                            :create auditor auditor
+TOTP:   otpauth://totp/WorldVision:admin?secret=S75FL7IP3GNU26CVXAKOIFXUMLKGXJH5&issuer=WorldVision&digits=6&period=30                             and 'verify-ca' are treated as aliases for 've
+PS D:\Claude\Projects\WorldVision> pnpm --filter @worldvision/server user:create auditor auditor                                                  ese modes will adopt standard libpq semantics, 
+$ tsx --env-file-if-exists=../../.env src/auth/cli.ts auditor auditor    
+(node:1112) Warning: SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'.
+In the next major version (pg-connection-string v3.0.0 and pg v9.0.0), these modes will adopt standard libpq semantics, which have weaker securityequire' guarantees.
+                                                                         mode definitions.
+To prepare for this change:
+- If you want the current behavior, explicitly use 'sslmode=verify-full' 
+- If you want libpq compatibility now, use 'uselibpqcompat=true&sslmode=require'
+                                                                         SKL2BKATL&issuer=WorldVision&digits=6&period=30
+See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL 
+mode definitions.
+(Use `node --trace-warnings ...` to show where the warning was created)  
+Логин:  auditor
+Роли:   auditor
+Пароль: pGVBIvcBDZkweZZP   (показан один раз)
+TOTP:   otpauth://totp/WorldVision:auditor?secret=A6PCLLKUOFQ4LXGI3H5XBZISKL2BKATL&issuer=WorldVision&digits=6&period=30PS D:\Claude\Projects\WorldVision>
