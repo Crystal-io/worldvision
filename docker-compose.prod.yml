@@ -1,0 +1,48 @@
+# Боевой запуск на своём сервере (VPS или Oracle Always Free): приложение, своя база и HTTPS.
+# Перед первым стартом: cp .env.example .env и заполнить DOMAIN, POSTGRES_PASSWORD, секреты.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: worldvision
+      POSTGRES_USER: worldvision
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?нужен POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U worldvision"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://worldvision:${POSTGRES_PASSWORD}@db:5432/worldvision
+      DEVICE_HASH_SECRET: ${DEVICE_HASH_SECRET:?нужен DEVICE_HASH_SECRET}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:?нужен TURNSTILE_SECRET}
+      PUBLIC_URL: https://${DOMAIN:?нужен DOMAIN}
+      COOKIE_SECURE: "true"
+      LIMIT_PER_IP_PER_MIN: ${LIMIT_PER_IP_PER_MIN:-60}
+      LIMIT_PER_DEVICE_PER_MIN: ${LIMIT_PER_DEVICE_PER_MIN:-6}
+
+  # Caddy сам получает и продлевает сертификат Let's Encrypt для DOMAIN.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

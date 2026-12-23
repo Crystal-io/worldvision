@@ -6,6 +6,7 @@ import { registerControl } from './control/routes.js';
 import { registerAuth } from './auth/routes.js';
 import { registerAdmin } from './admin/routes.js';
 import { registerExport } from './admin/export.js';
+import { registerStatic } from './static.js';
 import type { AdminStore } from './admin/types.js';
 import type { AuthService } from './auth/service.js';
 import type { EventStore } from './event/types.js';
@@ -25,6 +26,8 @@ export interface Deps extends SubmitDeps {
   trustCloudflare?: boolean;
   /** Проверка готовности БД; в тестах подменяется. */
   checkDb: () => Promise<boolean>;
+  /** Каталог со сборками фронтендов (voter, board, admin). Без него статика не отдаётся. */
+  staticDir?: string;
 }
 
 const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -105,6 +108,9 @@ export function buildApp(deps: Deps): FastifyInstance {
     if (r.ok && r.body.status === 'accepted') deps.stream?.markDirty();
     return reply.code(r.httpStatus).send(r.body);
   });
+
+  // Статику регистрируем последней: маршруты /api/* уже заняты и под неё не попадут.
+  registerStatic(app, deps.staticDir);
 
   // Остальные маршруты — по docs/contracts/openapi.yaml (/api/stream, /api/control/*, /api/admin/*).
   return app;

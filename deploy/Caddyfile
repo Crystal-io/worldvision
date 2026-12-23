@@ -1,0 +1,9 @@
+{$DOMAIN} {
+	encode zstd gzip
+	# Поток табло — долгоживущий SSE: буферизация и сжатие ему только мешают.
+	@sse path /api/stream
+	reverse_proxy @sse app:3000 {
+		flush_interval -1
+	}
+	reverse_proxy app:3000
+}

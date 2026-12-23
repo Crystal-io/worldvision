@@ -1,0 +1,24 @@
+# Render Blueprint: один сервис из Dockerfile (API и статика вместе).
+# База — отдельно в Neon: бесплатная база самого Render удаляется через 30 дней.
+services:
+  - type: web
+    name: worldvision
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL        # строка подключения Neon (с ?sslmode=require)
+        sync: false
+      - key: DEVICE_HASH_SECRET  # случайная строка; при смене ломается дедупликация устройств
+        generateValue: true
+      - key: TURNSTILE_SECRET    # боевой ключ Cloudflare Turnstile
+        sync: false
+      - key: PUBLIC_URL          # адрес зрителя, он же в QR: менять после печати карточек нельзя
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: LIMIT_PER_IP_PER_MIN  # зал за одним NAT делит IP (TQ-1): поднять по итогам репетиции
+        value: "60"
+      - key: LIMIT_PER_DEVICE_PER_MIN
+        value: "6"

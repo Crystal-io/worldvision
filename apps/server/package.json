@@ -13,6 +13,7 @@
     "demo": "tsx src/demo.ts"
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
     "@worldvision/engine": "workspace:*",
     "fastify": "^5.0.0",
     "pg": "^8.13.0"

@@ -75,6 +75,8 @@ const app = buildApp({
   control: { events, publicUrl: PUBLIC },
   admin: new PgAdminStore(pool),
   auth,
+  // STATIC_DIR=... pnpm demo:server — проверить сборку целиком, как в проде: / , /board/ , /admin/
+  ...(process.env.STATIC_DIR ? { staticDir: process.env.STATIC_DIR } : {}),
 });
 await app.listen({ port: 3000, host: '127.0.0.1' });
 console.log('DEMO READY: API http://localhost:3000/api/event; вход в пульт: demo / demo-password / код TOTP из секрета JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');

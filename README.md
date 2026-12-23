@@ -1,6 +1,6 @@
 # WorldVision
 
-Платформа live-голосования и шоу-табло для детского конкурса в формате Eurovision. Документация и решения: [docs/00-README.md](docs/00-README.md), архитектура: [ARCHITECTURE.md](ARCHITECTURE.md).
+Платформа live-голосования и шоу-табло для детского конкурса в формате Eurovision. Документация и решения: [docs/00-README.md](docs/00-README.md), архитектура: [ARCHITECTURE.md](ARCHITECTURE.md), выкат: [DEPLOY.md](DEPLOY.md).
 
 ## Структура
 
@@ -10,6 +10,7 @@
 | `apps/server` | Fastify API: `/api/health`, `/api/ready`, `GET /api/event`, `GET /api/stream` (SSE), `POST /api/ballots`, вход сотрудников, пульт (`/api/control/*`), админка (`/api/admin/*`), выгрузки (`GET /api/admin/export`), накатчик миграций. Все маршруты [openapi.yaml](docs/contracts/openapi.yaml) реализованы |
 | `db/migrations` | SQL-миграции. `0001_init.sql` — копия [schema.sql](docs/contracts/schema.sql) |
 | `docker-compose.yml` | Локальный PostgreSQL 16 (D-27) |
+| `Dockerfile`, `docker-compose.prod.yml`, `render.yaml` | Боевая сборка: один образ отдаёт API и статику трёх приложений (`/`, `/board/`, `/admin/`). См. [DEPLOY.md](DEPLOY.md) |
 
 | `apps/scoreboard` | Табло (режим Real): Preact + Vite, ~7 КБ gzip. Читает `/api/stream`, анимированная смена мест, сцены (заставка/табло/победитель/QR), blackout/emergency, индикатор «нет связи», автопереподключение. Запуск: `pnpm demo:server` + `pnpm dev:scoreboard` → http://localhost:5180 (`?debug` — seq и статус связи, `?title=` — заголовок) |
 | `apps/control` | Пульт режиссёра: Preact + Vite. Окно (открыть/закрыть с подтверждением), сцены, карантин бюллетеней (причина обязательна, второй подтверждающий — `quarantine.requireApprover` в конфиге), журнал действий и проверка хэш-цепочки, freeze/blackout/emergency, финал (двойное подтверждение, target), метрики, таблица «raw ↔ на табло». Вход по логину, паролю и коду TOTP, интерфейс по ролям; вкладка «Участники» (админка, только `admin`). Запуск: `DEMO_EQUALIZE=1 pnpm demo:server` + `pnpm --filter @worldvision/control dev` → http://localhost:5181/ (демо: `demo` / `demo-password`, TOTP-секрет `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`) |
@@ -33,7 +34,9 @@ pnpm dev:server
 
 Два терминала: `pnpm demo:server` (встроенный PostgreSQL, тестовое событие с 12 участниками и открытым окном, API на :3000; проверка Turnstile отключена) и `pnpm dev:voter` (http://localhost:5173/?c=UA). Только для разработки.
 
-Тесты и типы: `pnpm test`, `pnpm typecheck`. Интеграционный тест `apps/server/test/pg.integration.test.ts` сам поднимает встроенный PostgreSQL (порт 54329), Docker для него не нужен.
+Табло в разработке теперь открывается по http://localhost:5180/board/, пульт — по http://localhost:5181/admin/: в бою они живут на этих путях одного домена.
+
+Тесты и типы: `pnpm test`, `pnpm typecheck`. На каждый пуш и pull request их же гоняет [CI](.github/workflows/ci.yml), там же собирается и проверяется образ. Интеграционный тест `apps/server/test/pg.integration.test.ts` сам поднимает встроенный PostgreSQL (порт 54329), Docker для него не нужен.
 
 ## Допущения приёма голосов (проверить на репетиции)
 

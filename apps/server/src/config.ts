@@ -11,6 +11,8 @@ export interface AppConfig {
   publicUrl: string;
   trustCloudflare: boolean;
   photoBaseUrl?: string;
+  /** Каталог со сборками фронтендов; пусто — статику отдаёт не сервер (разработка, отдельный CDN). */
+  staticDir?: string;
 }
 
 function positiveInt(v: string | undefined, def: number): number {
@@ -43,5 +45,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     publicUrl: publicUrl(env.PUBLIC_URL),
     cookieSecure: env.COOKIE_SECURE !== 'false',
     photoBaseUrl: env.PHOTO_BASE_URL || undefined,
+    staticDir: env.STATIC_DIR || undefined,
   };
 }
