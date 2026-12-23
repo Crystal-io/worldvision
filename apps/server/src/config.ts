@@ -31,6 +31,16 @@ function publicUrl(v: string | undefined): string {
   return u.replace(/\/+$/, '');
 }
 
+/**
+ * Только строка подключения: накатчику миграций и созданию сотрудников секреты приложения
+ * (DEVICE_HASH_SECRET, TURNSTILE_SECRET) не нужны, и требовать их — лишний повод для отказа.
+ */
+export function databaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const url = env.DATABASE_URL;
+  if (!url) throw new Error('DATABASE_URL не задан (см. .env.example)');
+  return url;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const databaseUrl = env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL не задан (см. .env.example)');

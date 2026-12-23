@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
-import { loadConfig } from './config.js';
+import { databaseUrl } from './config.js';
 
 // Простой накатчик: применяет db/migrations/*.sql по порядку, один раз каждый.
 const dir = resolve(import.meta.dirname, '../../../db/migrations');
-const client = new pg.Client({ connectionString: loadConfig().databaseUrl });
+const client = new pg.Client({ connectionString: databaseUrl() });
 await client.connect();
 await client.query('create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())');
 const done = new Set((await client.query('select name from schema_migrations')).rows.map((r) => r.name as string));

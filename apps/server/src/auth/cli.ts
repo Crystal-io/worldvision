@@ -2,7 +2,7 @@
 // Пароль генерируется и печатается один раз; TOTP-секрет — в виде otpauth-ссылки для приложения-аутентификатора.
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
-import { loadConfig } from '../config.js';
+import { databaseUrl } from '../config.js';
 import { PgAuthStore } from './pg-store.js';
 import { hashPassword, newTotpSecret, otpauthUri } from './crypto.js';
 import { ROLES, type Role } from './types.js';
@@ -15,7 +15,7 @@ if (!username || !/^[a-z0-9._-]{3,40}$/.test(username) || roles.length === 0 || 
 }
 const password = randomBytes(12).toString('base64url');
 const secret = newTotpSecret();
-const pool = new pg.Pool({ connectionString: loadConfig().databaseUrl });
+const pool = new pg.Pool({ connectionString: databaseUrl() });
 try {
   if (flag === '--reset') {
     const r = await pool.query(
