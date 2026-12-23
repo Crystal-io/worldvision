@@ -31,6 +31,8 @@ pnpm db:migrate
 pnpm dev:server
 ```
 
+`pnpm db:migrate`, `pnpm dev:server` и `pnpm --filter @worldvision/server user:create` читают `.env` из корня сами (флаг Node `--env-file-if-exists`). В `DATABASE_URL` можно указать и внешнюю базу — например ветку Neon.
+
 ### Попробовать без Docker
 
 Два терминала: `pnpm demo:server` (встроенный PostgreSQL, тестовое событие с 12 участниками и открытым окном, API на :3000; проверка Turnstile отключена) и `pnpm dev:voter` (http://localhost:5173/?c=UA). Только для разработки.
