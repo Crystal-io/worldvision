@@ -41,12 +41,15 @@ CREATE TABLE contestants (
   code       text NOT NULL,                 -- для ?c=<код>
   country    text NOT NULL,                 -- ISO 3166-1 alpha-2
   name       text NOT NULL,
+  birth_date date,                          -- возраст считаем от неё; наружу не отдаётся
   sort_order integer NOT NULL,
   photo_key  text,                          -- ключ в хранилище/CDN
   flag       text,
   active     boolean NOT NULL DEFAULT true,
   UNIQUE (event_id, code),
-  UNIQUE (id, event_id)                     -- для составных внешних ключей
+  UNIQUE (id, event_id),                    -- для составных внешних ключей
+  CONSTRAINT contestants_birth_date_sane
+    CHECK (birth_date IS NULL OR birth_date BETWEEN date '1906-01-01' AND date '2100-01-01')
 );
 
 -- Журнал согласий и отзывов (CN-06). Действующее согласие = последняя запись по (contestant, purpose).

@@ -1,10 +1,28 @@
+import { flagEmoji, isCountryCode } from '@worldvision/countries';
 import { PURPOSES, type ConsentInput, type ContestantInput, type ContestantPatch, type Purpose } from './types.js';
 
 const CODE = /^[A-Za-z0-9_-]{1,16}$/;
-const COUNTRY = /^[A-Z]{2}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PHOTO_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 
 type R<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** Настоящая дата, не из будущего и не раньше 1906 года (нижняя граница есть и в схеме). */
+export function isBirthDate(v: string, today: Date = new Date()): boolean {
+  if (!DATE.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return false; // 2012-02-31 → не дата
+  const max = new Date(`${today.toISOString().slice(0, 10)}T00:00:00Z`);
+  return d <= max && v >= '1906-01-01';
+}
+
+/** Полных лет на дату (по умолчанию — сегодня); null, если даты рождения нет. */
+export function ageAt(birthDate: string | null, today: Date = new Date()): number | null {
+  if (!birthDate || !DATE.test(birthDate)) return null;
+  const [y, m, d] = birthDate.split('-').map(Number) as [number, number, number];
+  const ty = today.getUTCFullYear(); const tm = today.getUTCMonth() + 1; const td = today.getUTCDate();
+  return ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
+}
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error });
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -14,7 +32,8 @@ function field(o: Record<string, unknown>, k: string): R<unknown> | null {
   const v = o[k];
   switch (k) {
     case 'code': return typeof v === 'string' && CODE.test(v) ? { ok: true, value: v } : bad('code: 1–16 символов A–Z, a–z, 0–9, _ -');
-    case 'country': return typeof v === 'string' && COUNTRY.test(v) ? { ok: true, value: v } : bad('country: две заглавные латинские буквы (ISO 3166-1)');
+    case 'country': return isCountryCode(v) ? { ok: true, value: (v as string).toUpperCase() } : bad('country: код страны из списка ISO 3166-1 alpha-2 (например, UA)');
+    case 'birthDate': return v === null || (typeof v === 'string' && isBirthDate(v)) ? { ok: true, value: v } : bad('birthDate: дата рождения вида 2012-04-25 (не из будущего) или null');
     case 'name': {
       const n = typeof v === 'string' ? v.trim() : '';
       return n.length >= 1 && n.length <= 80 ? { ok: true, value: n } : bad('name: от 1 до 80 символов');
@@ -27,11 +46,11 @@ function field(o: Record<string, unknown>, k: string): R<unknown> | null {
   }
 }
 
-const KEYS = ['code', 'country', 'name', 'order', 'photoKey', 'flag', 'active'] as const;
+const KEYS = ['code', 'country', 'name', 'birthDate', 'order', 'photoKey', 'flag', 'active'] as const;
 
 export function parseContestantInput(raw: unknown): R<ContestantInput> {
   if (!isObj(raw)) return bad('Ожидался объект участника');
-  const out: Record<string, unknown> = { photoKey: null, flag: null, active: true };
+  const out: Record<string, unknown> = { birthDate: null, photoKey: null, flag: null, active: true };
   for (const k of ['code', 'country', 'name', 'order'] as const) {
     if (!(k in raw)) return bad(`${k}: обязательное поле`);
   }
@@ -41,6 +60,8 @@ export function parseContestantInput(raw: unknown): R<ContestantInput> {
     if (!r.ok) return r;
     out[k] = r.value;
   }
+  // Флаг — производное от страны: отдельно его не ведём, иначе списки расходятся (флаг одной страны у другой).
+  if (out.flag === null) out.flag = flagEmoji(out.country as string);
   return { ok: true, value: out as unknown as ContestantInput };
 }
 
@@ -53,6 +74,7 @@ export function parseContestantPatch(raw: unknown): R<ContestantPatch> {
     if (!r.ok) return r;
     out[k] = r.value;
   }
+  if (out.country !== undefined && out.flag === undefined) out.flag = flagEmoji(out.country as string); // сменили страну — флаг едет следом
   return Object.keys(out).length ? { ok: true, value: out as ContestantPatch } : bad('Нет полей для изменения');
 }
 

@@ -5,6 +5,7 @@ import type { StreamHub } from './stream/hub.js';
 import { registerControl } from './control/routes.js';
 import { registerAuth } from './auth/routes.js';
 import { registerAdmin } from './admin/routes.js';
+import { registerPhotos } from './admin/photos.js';
 import { registerExport } from './admin/export.js';
 import { registerStatic } from './static.js';
 import type { AdminStore } from './admin/types.js';
@@ -20,6 +21,8 @@ export interface Deps extends SubmitDeps {
   control?: { events: EventStore; publicUrl?: string };
   /** Админка участников (/api/admin/*); нужны auth и event.events. */
   admin?: AdminStore;
+  /** Каталог для загрузки фотографий участников (POST /api/admin/photos); без него загрузка не включается. */
+  photoDir?: string;
   /** Вход сотрудников (/api/auth/*) и проверка ролей для пульта. */
   auth?: AuthService;
   /** За Cloudflare: брать IP клиента из CF-Connecting-IP. Включать только если сервер доступен лишь через Cloudflare. */
@@ -91,6 +94,8 @@ export function buildApp(deps: Deps): FastifyInstance {
     registerControl(app, { ...deps.control, auth: deps.auth, hub: deps.stream });
     registerExport(app, { events: deps.control.events, auth: deps.auth, hub: deps.stream });
   }
+
+  if (deps.photoDir && deps.auth) registerPhotos(app, { auth: deps.auth, dir: deps.photoDir });
 
   if (deps.admin && deps.auth && deps.control) registerAdmin(app, {
     auth: deps.auth, admin: deps.admin,

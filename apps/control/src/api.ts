@@ -53,7 +53,7 @@ export const quarantine = (ballotIds: string[], quarantined: boolean, reason: st
 export const getAudit = () => call<{ items: AuditItem[] }>('GET', 'control/audit?limit=30');
 export const chainCheck = () => call<ChainCheck>('GET', 'control/chain-check');
 
-import type { AdminContestant, ConfigVersion, ConsentLogItem, EventDetail, EventSummary, NewContestant, Purpose } from './types';
+import type { AdminContestant, ConfigVersion, ConsentLogItem, EventDetail, EventSummary, NewContestant, Purpose, UploadedPhoto } from './types';
 const ev = (id?: string | null) => (id ? `?event=${id}` : '');
 export const adminList = (event?: string | null) => call<{ event: { id: string; name: string; status: string }; windowStatus: 'not_open' | 'open' | 'closed'; items: AdminContestant[] }>('GET', `admin/contestants${ev(event)}`);
 export const adminCreate = (items: NewContestant[], event?: string | null) => call<{ items: AdminContestant[] }>('POST', `admin/contestants${ev(event)}`, items);
@@ -61,6 +61,24 @@ export const adminPatch = (id: string, patch: Partial<NewContestant> & { active?
 export const adminConsent = (id: string, c: { purpose: Purpose; granted: boolean; textVersion: string; method: string; proofRef?: string; expiresAt?: string }, event?: string | null) =>
   call<unknown>('POST', `admin/contestants/${id}/consents${ev(event)}`, c);
 export const adminConsents = (id: string, event?: string | null) => call<{ items: ConsentLogItem[] }>('GET', `admin/contestants/${id}/consents${ev(event)}`);
+
+/**
+ * Загрузка фотографии: тело запроса — сам файл (сервер не разбирает multipart).
+ * Возвращает ключ, который потом сохраняется участнику в photoKey.
+ */
+export async function uploadPhoto(file: File): Promise<ApiResult<UploadedPhoto>> {
+  if (file.size > 5 * 1024 * 1024) return { ok: false, status: 0, code: 'too_large', message: 'Файл больше 5 МБ: уменьшите фотографию' };
+  try {
+    const res = await fetch('/api/admin/photos', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': file.type }, body: file });
+    const text = await res.text();
+    let json: any = null;
+    try { json = text ? JSON.parse(text) : null; } catch { /* не JSON */ }
+    if (res.ok) return { ok: true, data: json as UploadedPhoto };
+    return { ok: false, status: res.status, code: json?.code ?? 'error', message: json?.message ?? (res.status === 413 ? 'Файл больше 5 МБ' : `Ошибка ${res.status}`) };
+  } catch {
+    return { ok: false, status: 0, code: 'network', message: 'Нет связи с сервером' };
+  }
+}
 
 export const eventsList = () => call<{ workingEventId: string | null; items: EventSummary[] }>('GET', 'admin/events');
 export const eventCreate = (name: string) => call<EventDetail>('POST', 'admin/events', { name });

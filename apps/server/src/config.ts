@@ -11,6 +11,8 @@ export interface AppConfig {
   publicUrl: string;
   trustCloudflare: boolean;
   photoBaseUrl?: string;
+  /** Каталог для загруженных фотографий участников; пусто — загрузка выключена (фото из внешнего CDN). */
+  photoDir?: string;
   /** Каталог со сборками фронтендов; пусто — статику отдаёт не сервер (разработка, отдельный CDN). */
   staticDir?: string;
 }
@@ -54,7 +56,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trustCloudflare: env.TRUST_CLOUDFLARE === 'true',
     publicUrl: publicUrl(env.PUBLIC_URL),
     cookieSecure: env.COOKIE_SECURE !== 'false',
-    photoBaseUrl: env.PHOTO_BASE_URL || undefined,
+    // Загруженные фото сервер отдаёт сам по /photos/, поэтому при своём каталоге база по умолчанию его же.
+    photoBaseUrl: env.PHOTO_BASE_URL || (env.PHOTO_DIR ? '/photos' : undefined),
+    photoDir: env.PHOTO_DIR || undefined,
     staticDir: env.STATIC_DIR || undefined,
   };
 }

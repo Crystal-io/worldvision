@@ -28,6 +28,9 @@ services:
       COOKIE_SECURE: "true"
       LIMIT_PER_IP_PER_MIN: ${LIMIT_PER_IP_PER_MIN:-60}
       LIMIT_PER_DEVICE_PER_MIN: ${LIMIT_PER_DEVICE_PER_MIN:-6}
+      # Фотографии участников лежат в томе: без него они исчезнут вместе с контейнером.
+      PHOTO_DIR: /data/photos
+    volumes: [photos:/data/photos]
 
   # Caddy сам получает и продлевает сертификат Let's Encrypt для DOMAIN.
   caddy:
@@ -44,5 +47,6 @@ services:
 
 volumes:
   pgdata:
+  photos:
   caddy_data:
   caddy_config:

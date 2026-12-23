@@ -1,3 +1,4 @@
+import { flagEmoji, isCountryCode } from '@worldvision/countries';
 import type { AuditItem, ControlState, EventDetail, EventStatus, NewContestant, Purpose, Role, Scene } from './types';
 
 export const SCENES: { id: Scene; label: string }[] = [
@@ -101,7 +102,51 @@ export const PURPOSES: Purpose[] = ['name_country', 'photo', 'media', 'archive']
 /** Примеры способов подтверждения родительских прав (CN-04); окончательный список выбирает юрист. */
 export const CONSENT_METHODS = ['подписанная форма', 'электронная подпись', 'email + второй канал', 'проверка документа'];
 
-/** Импорт списком: строки «код;страна;имя[;порядок]» (разделитель ; или табуляция). Порядок по умолчанию — по строкам после startOrder. */
+/** Дата рождения в формате поля <input type="date">. */
+export const BIRTH_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Полных лет на сегодня; null — даты нет или она не разобрана. */
+export function age(birthDate: string | null | undefined, today: Date = new Date()): number | null {
+  if (!birthDate || !BIRTH_DATE.test(birthDate)) return null;
+  const [y, m, d] = birthDate.split('-').map(Number) as [number, number, number];
+  const ty = today.getFullYear(); const tm = today.getMonth() + 1; const td = today.getDate();
+  const years = ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
+  return years >= 0 && years <= 120 ? years : null;
+}
+
+/** «12 лет», «21 год», «2 года» — чтобы в таблице не писать «12 л.». */
+export function ageLabel(years: number | null): string {
+  if (years === null) return '—';
+  const last = years % 10; const tens = years % 100;
+  if (tens >= 11 && tens <= 14) return `${years} лет`;
+  if (last === 1) return `${years} год`;
+  if (last >= 2 && last <= 4) return `${years} года`;
+  return `${years} лет`;
+}
+
+/** Дата рождения, пригодная к сохранению: настоящая дата и не из будущего. */
+export function birthDateError(v: string, today: Date = new Date()): string | null {
+  if (!v) return null; // поле необязательное
+  if (!BIRTH_DATE.test(v)) return 'Дата рождения: вид 2012-04-25';
+  const d = new Date(`${v}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return 'Такой даты нет';
+  if (v > today.toISOString().slice(0, 10)) return 'Дата рождения в будущем';
+  if (v < '1906-01-01') return 'Проверьте год рождения';
+  return null;
+}
+
+/**
+ * Адрес фото для предпросмотра в админке. Загруженные файлы сервер отдаёт по /photos/<ключ>;
+ * ключ с «/» — путь во внешнем хранилище, его базу знает только сервер, превью не показываем.
+ */
+export function photoPreviewUrl(photoKey: string | null | undefined): string | null {
+  return photoKey && !photoKey.includes('/') ? `/photos/${encodeURIComponent(photoKey)}` : null;
+}
+
+/**
+ * Импорт списком: строки «код;страна;имя[;дата рождения][;порядок]» (разделитель ; или табуляция).
+ * Порядок по умолчанию — по строкам после startOrder, флаг — из кода страны.
+ */
 export function parseList(text: string, startOrder: number): { items: NewContestant[]; errors: string[] } {
   const items: NewContestant[] = [];
   const errors: string[] = [];
@@ -109,13 +154,18 @@ export function parseList(text: string, startOrder: number): { items: NewContest
   text.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line) return;
-    const [code = '', country = '', name = '', ord = ''] = line.split(/[;\t]/).map((x) => x.trim());
+    const [code = '', country = '', name = '', c4 = '', c5 = ''] = line.split(/[;\t]/).map((x) => x.trim());
+    const birth = BIRTH_DATE.test(c4) ? c4 : '';
+    const ord = birth ? c5 : (c5 || c4);
     const n = ord === '' ? ++order : Number(ord);
-    if (!/^[A-Za-z0-9_-]{1,16}$/.test(code)) errors.push(`Строка ${i + 1}: неверный код «${code}»`);
-    else if (!/^[A-Z]{2}$/.test(country.toUpperCase())) errors.push(`Строка ${i + 1}: страна — две латинские буквы`);
-    else if (!name) errors.push(`Строка ${i + 1}: нет имени`);
-    else if (!Number.isInteger(n) || n < 0) errors.push(`Строка ${i + 1}: порядок — целое число`);
-    else items.push({ code, country: country.toUpperCase(), name, order: n });
+    const where = `Строка ${i + 1}`;
+    if (!/^[A-Za-z0-9_-]{1,16}$/.test(code)) errors.push(`${where}: неверный код «${code}»`);
+    else if (!isCountryCode(country)) errors.push(`${where}: «${country}» — не код страны ISO 3166-1 (например, UA)`);
+    else if (!name) errors.push(`${where}: нет имени`);
+    else if (!birth && c4 && !/^\d+$/.test(c4)) errors.push(`${where}: дата рождения — вид 2012-04-25`);
+    else if (birth && birthDateError(birth)) errors.push(`${where}: ${birthDateError(birth)!.toLowerCase()}`);
+    else if (!Number.isInteger(n) || n < 0) errors.push(`${where}: порядок — целое число`);
+    else items.push({ code, country: country.toUpperCase(), name, order: n, flag: flagEmoji(country), ...(birth ? { birthDate: birth } : {}) });
   });
   const seen = new Set<string>();
   for (const it of items) { if (seen.has(it.code)) errors.push(`Код повторяется: ${it.code}`); seen.add(it.code); }

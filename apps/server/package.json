@@ -11,11 +11,13 @@
     "user:create": "tsx --env-file-if-exists=../../.env src/auth/cli.ts",
     "test": "vitest run",
     "demo": "tsx src/demo.ts",
-    "totp:qr": "tsx --env-file-if-exists=../../.env src/auth/totp-qr.ts"
+    "totp:qr": "tsx --env-file-if-exists=../../.env src/auth/totp-qr.ts",
+    "seed": "tsx --env-file-if-exists=../../.env src/seed.ts"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
     "@worldvision/engine": "workspace:*",
+    "@worldvision/countries": "workspace:*",
     "@worldvision/qr": "workspace:*",
     "fastify": "^5.0.0",
     "pg": "^8.13.0"

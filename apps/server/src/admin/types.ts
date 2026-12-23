@@ -6,6 +6,8 @@ export interface AdminContestant {
   code: string;
   country: string;
   name: string;
+  /** ISO 8601 (YYYY-MM-DD) или null. Только для админки: наружу не отдаётся. */
+  birthDate: string | null;
   order: number;
   photoKey: string | null;
   flag: string | null;
@@ -18,6 +20,7 @@ export interface ContestantInput {
   code: string;
   country: string;
   name: string;
+  birthDate: string | null;
   order: number;
   photoKey: string | null;
   flag: string | null;

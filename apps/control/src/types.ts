@@ -36,9 +36,13 @@ export interface Me { username: string; roles: Role[]; expiresAt: string }
 export type Purpose = 'name_country' | 'photo' | 'media' | 'archive';
 export interface AdminContestant {
   id: string; code: string; country: string; name: string; order: number;
+  /** ГГГГ-ММ-ДД или null. Только в админке: наружу сервер дату не отдаёт. */
+  birthDate: string | null;
   photoKey: string | null; flag: string | null; active: boolean; consents: Record<Purpose, boolean>;
 }
-export interface NewContestant { code: string; country: string; name: string; order: number; photoKey?: string | null; flag?: string | null }
+export interface NewContestant { code: string; country: string; name: string; order: number; birthDate?: string | null; photoKey?: string | null; flag?: string | null }
+/** Ответ POST /api/admin/photos: ключ для photoKey и адрес, по которому фото уже доступно. */
+export interface UploadedPhoto { photoKey: string; url: string; bytes: number }
 export interface ConsentLogItem {
   id: number; purpose: Purpose; granted: boolean; textVersion: string; method: string; proofRef: string | null;
   actor: string; ts: string; expiresAt: string | null;

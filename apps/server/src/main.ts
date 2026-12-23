@@ -23,6 +23,7 @@ const app = buildApp({
   stream: new StreamHub({ events, photoBaseUrl: cfg.photoBaseUrl, publicUrl: cfg.publicUrl }),
   control: { events, publicUrl: cfg.publicUrl },
   admin: new PgAdminStore(pool),
+  ...(cfg.photoDir ? { photoDir: cfg.photoDir } : {}),
   ...(cfg.staticDir ? { staticDir: cfg.staticDir } : {}),
   auth: new AuthService({ store: new PgAuthStore(pool), cookieSecure: cfg.cookieSecure }),
   checkDb: async () => {

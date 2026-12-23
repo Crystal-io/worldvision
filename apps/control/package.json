@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@worldvision/countries": "workspace:*",
     "@worldvision/qr": "workspace:*",
     "preact": "^10.24.0"
   },

@@ -4,13 +4,14 @@ import type {
   EventSummary, Purpose, SaveGuard, SaveResult, UpdateResult,
 } from './types.js';
 
-const COLS = `c.id, c.code, c.country, c.name, c.sort_order, c.photo_key, c.flag, c.active,
+const COLS = `c.id, c.code, c.country, c.name, to_char(c.birth_date, 'YYYY-MM-DD') as birth_date, c.sort_order, c.photo_key, c.flag, c.active,
   coalesce((select jsonb_object_agg(cc.purpose, cc.active) from contestant_consent cc where cc.contestant_id = c.id), '{}'::jsonb) as consents`;
 
 function map(x: any): AdminContestant {
   const has = (p: Purpose) => x.consents?.[p] === true;
   return {
-    id: x.id, code: x.code, country: x.country, name: x.name, order: x.sort_order, photoKey: x.photo_key, flag: x.flag, active: x.active,
+    id: x.id, code: x.code, country: x.country, name: x.name, birthDate: x.birth_date ?? null, order: x.sort_order,
+    photoKey: x.photo_key, flag: x.flag, active: x.active,
     consents: { name_country: has('name_country'), photo: has('photo'), media: has('media'), archive: has('archive') },
   };
 }
@@ -146,8 +147,9 @@ export class PgAdminStore implements AdminStore {
       const ids: string[] = [];
       for (const i of items) {
         const r = await client.query(
-          `insert into contestants(event_id, code, country, name, sort_order, photo_key, flag, active) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
-          [eventId, i.code, i.country, i.name, i.order, i.photoKey, i.flag, i.active]);
+          `insert into contestants(event_id, code, country, name, birth_date, sort_order, photo_key, flag, active)
+             values ($1,$2,$3,$4,$5::date,$6,$7,$8,$9) returning id`,
+          [eventId, i.code, i.country, i.name, i.birthDate, i.order, i.photoKey, i.flag, i.active]);
         ids.push(r.rows[0].id);
       }
       await client.query(`insert into audit_log(event_id, actor, action, payload) values ($1,$2,'contestant.create',$3)`,
@@ -167,8 +169,8 @@ export class PgAdminStore implements AdminStore {
   async updateContestant(eventId: string, id: string, patch: ContestantPatch, actor: string): Promise<UpdateResult> {
     const sets: string[] = [];
     const vals: unknown[] = [];
-    const col: Record<string, string> = { code: 'code', country: 'country', name: 'name', order: 'sort_order', photoKey: 'photo_key', flag: 'flag', active: 'active' };
-    for (const [k, v] of Object.entries(patch)) { vals.push(v); sets.push(`${col[k]} = $${vals.length}`); }
+    const col: Record<string, string> = { code: 'code', country: 'country', name: 'name', birthDate: 'birth_date', order: 'sort_order', photoKey: 'photo_key', flag: 'flag', active: 'active' };
+    for (const [k, v] of Object.entries(patch)) { vals.push(v); sets.push(`${col[k]} = $${vals.length}${k === 'birthDate' ? '::date' : ''}`); }
     vals.push(id, eventId);
     const client = await this.pool.connect();
     try {
