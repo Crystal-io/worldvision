@@ -1,6 +1,13 @@
 packages:
   - "apps/*"
   - "packages/*"
+# Сборочные скрипты разрешаем поимённо. Пакет embedded-postgres (только тесты и демо)
+# ставится под платформу машины, поэтому перечислены все, на которых мы собираем:
+# Windows — разработка, linux-x64 — CI и образ, linux-arm64 — ARM-сервер (Oracle), macOS — разработка.
 allowBuilds:
   esbuild: true
   '@embedded-postgres/windows-x64': true
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/linux-arm64': true
+  '@embedded-postgres/darwin-arm64': true
+  '@embedded-postgres/darwin-x64': true
