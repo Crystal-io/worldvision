@@ -20,7 +20,7 @@ export interface BoardMessage {
   overlay: Overlay;
   finaleT: number | null;
   banner: string | null;
-  qr: { url: string; closeAt: string | null; voted: number | null } | null;
+  qr: { url: string; closeAt: string | null; voted: number | null; caption: string | null } | null;
   rows: Row[];
 }
 

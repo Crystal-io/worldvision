@@ -31,6 +31,9 @@ export function App() {
   const [country, setCountry] = useState('');
   const draft = useRef<Draft | null>(null);
   const inited = useRef(false);
+  // Фокус после смены экрана (WCAG 2.4.3): без него после отправки голоса или перехода
+  // «Проверить» → «Назад» фокус остаётся на удалённой из DOM кнопке, и читалка экрана молчит.
+  const mainRef = useRef<HTMLElement>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -60,6 +63,14 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+
+  const viewKey = load !== 'ready' ? load
+    : done ? 'done'
+    : ev?.voted ? 'voted'
+    : ev?.window.status === 'not_open' && !sending ? 'notopen'
+    : ev?.window.status === 'closed' && !sending && !error ? 'closed'
+    : screen;
+  useEffect(() => { mainRef.current?.focus({ preventScroll: true }); }, [viewKey]);
 
   const persist = (patch: Partial<Draft>) => {
     if (!ev) return;
@@ -108,13 +119,13 @@ export function App() {
     </header>
   );
 
-  if (load === 'loading') return <main>{header}<p class="msg" role="status">{t('loading')}</p></main>;
-  if (load === 'error') return <main>{header}<p class="msg" role="alert">{t('loadError')}</p><button class="primary" onClick={() => void refresh()}>{t('retry')}</button></main>;
-  if (load === 'noevent' || !ev) return <main>{header}<p class="msg">{t('noEvent')}</p></main>;
+  if (load === 'loading') return <main ref={mainRef} tabIndex={-1}>{header}<p class="msg" role="status">{t('loading')}</p></main>;
+  if (load === 'error') return <main ref={mainRef} tabIndex={-1}>{header}<p class="msg" role="alert">{t('loadError')}</p><button class="primary" onClick={() => void refresh()}>{t('retry')}</button></main>;
+  if (load === 'noevent' || !ev) return <main ref={mainRef} tabIndex={-1}>{header}<p class="msg">{t('noEvent')}</p></main>;
 
   if (done) {
     return (
-      <main>{header}
+      <main ref={mainRef} tabIndex={-1}>{header}
         <section class="state" role="status">
           <div class="big" aria-hidden="true">🎉</div>
           <h2>{t('thanksTitle')}</h2>
@@ -124,13 +135,13 @@ export function App() {
     );
   }
   if (ev.voted) {
-    return <main>{header}<section class="state" role="status"><div class="big" aria-hidden="true">✅</div><h2>{t('alreadyTitle')}</h2><p>{t('alreadyText')}</p></section></main>;
+    return <main ref={mainRef} tabIndex={-1}>{header}<section class="state" role="status"><div class="big" aria-hidden="true">✅</div><h2>{t('alreadyTitle')}</h2><p>{t('alreadyText')}</p></section></main>;
   }
   if (ev.window.status === 'not_open' && !sending) {
-    return <main>{header}<section class="state" role="status"><div class="big" aria-hidden="true">⏳</div><h2>{t('notOpenTitle')}</h2><p>{t('notOpenText')}</p></section></main>;
+    return <main ref={mainRef} tabIndex={-1}>{header}<section class="state" role="status"><div class="big" aria-hidden="true">⏳</div><h2>{t('notOpenTitle')}</h2><p>{t('notOpenText')}</p></section></main>;
   }
   if (ev.window.status === 'closed' && !sending && !error) {
-    return <main>{header}<section class="state" role="status"><div class="big" aria-hidden="true">🏁</div><h2>{t('closedTitle')}</h2><p>{t('closedText')}</p></section></main>;
+    return <main ref={mainRef} tabIndex={-1}>{header}<section class="state" role="status"><div class="big" aria-hidden="true">🏁</div><h2>{t('closedTitle')}</h2><p>{t('closedText')}</p></section></main>;
   }
 
   const sc = ev.scoring;
@@ -139,7 +150,7 @@ export function App() {
 
   if (screen === 'review') {
     return (
-      <main>{header}
+      <main ref={mainRef} tabIndex={-1}>{header}
         <h2>{t('reviewTitle')}</h2>
         <ol class="picks">
           {picks.map((c, i) => {
@@ -175,7 +186,7 @@ export function App() {
   const list = filterContestants(ev.contestants, query, country);
   const max = sc.picksPerBallot;
   return (
-    <main class="has-bar">{header}
+    <main class="has-bar" ref={mainRef} tabIndex={-1}>{header}
       <p class="hint">{t(sc.allowPartial ? 'pickHintPartial' : 'pickHint', { n: max })}</p>
 
       <section aria-label={t('yourTop')} class="pinned">

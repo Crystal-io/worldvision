@@ -75,6 +75,13 @@ function ConsentDialog({ c, purpose, onClose, report, event }: { c: AdminContest
 
 function Row({ c, locked, report, reload, askConsent, event }: { c: AdminContestant; locked: boolean; report: Report; reload: () => void; askConsent: (p: Purpose) => void; event: string | null }) {
   const [edit, setEdit] = useState(false);
+  const [eraseConfirm, setEraseConfirm] = useState(false);
+  const erase = async () => {
+    const r = await api.adminErase(c.id, event);
+    report(r);
+    setEraseConfirm(false);
+    if (r.ok) reload();
+  };
   const [name, setName] = useState(c.name);
   const [country, setCountry] = useState(c.country);
   const [birth, setBirth] = useState(c.birthDate ?? '');
@@ -106,12 +113,21 @@ function Row({ c, locked, report, reload, askConsent, event }: { c: AdminContest
         </span>
       </td>
       <td>
-        <span class="actions">
-          {edit
-            ? <><button class="on" disabled={!name.trim() || !!birthErr} onClick={save}>Сохранить</button><button class="ghost" onClick={() => setEdit(false)}>Отмена</button></>
-            : <button onClick={() => setEdit(true)}>Изменить</button>}
-          <button class="ghost" disabled={locked} title={locked ? 'Окно голосования уже открывалось' : ''} onClick={() => patch({ active: !c.active })}>{c.active ? 'Скрыть' : 'Вернуть'}</button>
-        </span>
+        {eraseConfirm ? (
+          <span class="actions wrap-btn">
+            <span class="hint">Стереть имя, дату рождения и фото без возврата?</span>
+            <button class="danger" onClick={erase}>Да, удалить</button>
+            <button class="ghost" onClick={() => setEraseConfirm(false)}>Отмена</button>
+          </span>
+        ) : (
+          <span class="actions">
+            {edit
+              ? <><button class="on" disabled={!name.trim() || !!birthErr} onClick={save}>Сохранить</button><button class="ghost" onClick={() => setEdit(false)}>Отмена</button></>
+              : <button onClick={() => setEdit(true)}>Изменить</button>}
+            <button class="ghost" disabled={locked} title={locked ? 'Окно голосования уже открывалось' : ''} onClick={() => patch({ active: !c.active })}>{c.active ? 'Скрыть' : 'Вернуть'}</button>
+            <button class="ghost" title="Удалить личные данные по запросу (CN-09): имя, дату рождения и фото" onClick={() => setEraseConfirm(true)}>Удалить личные данные</button>
+          </span>
+        )}
       </td>
     </tr>
   );

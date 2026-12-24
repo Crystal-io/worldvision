@@ -29,7 +29,7 @@ describe('кадр: экранный QR', () => {
     expect(frame('board', {}).qr).toBeNull();
   });
   it('сцена QR: общая ссылка; предвыбор; неизвестный код игнорируется', () => {
-    expect(frame('qr', {}).qr).toEqual({ url: 'https://vote.example.org/', closeAt: null, voted: null });
+    expect(frame('qr', {}).qr).toEqual({ url: 'https://vote.example.org/', closeAt: null, voted: null, caption: 'Голосуйте с телефона' });
     expect(frame('qr', { qrCode: 'UA' }).qr!.url).toBe('https://vote.example.org/?c=UA');
     expect(frame('qr', { qrCode: 'ZZ' }).qr!.url).toBe('https://vote.example.org/');
   });
@@ -42,6 +42,14 @@ describe('кадр: экранный QR', () => {
   it('счётчик «проголосовало» — только если включён в конфиге', () => {
     expect(frame('qr', {}, view('open', { display: { qrShowVoted: true } })).qr!.voted).toBe(7);
     expect(frame('qr', {}, view('open', { display: { qrShowVoted: false } })).qr!.voted).toBeNull();
+  });
+  it('подпись: встроенный дефолт по каждому языку из locales, без конфига', () => {
+    expect(frame('qr', {}, view('open', { locales: ['ru', 'en'] })).qr!.caption).toBe('Голосуйте с телефона · Scan to vote');
+    expect(frame('qr', {}, view('open', { locales: ['en'] })).qr!.caption).toBe('Scan to vote');
+  });
+  it('подпись: texts[locale].qrCaption переопределяет дефолт по языку', () => {
+    const v = view('open', { locales: ['ru', 'en'], texts: { ru: { qrCaption: 'Сканируй и голосуй' } } });
+    expect(frame('qr', {}, v).qr!.caption).toBe('Сканируй и голосуй · Scan to vote');
   });
 });
 

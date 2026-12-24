@@ -58,8 +58,8 @@ describe('утилиты', () => {
 describe('экранный QR', () => {
   it('сцена qr без данных QR показывает заставку, с данными — QR', () => {
     expect(viewOf(msg({ scene: 'qr' }))).toBe('board');
-    expect(viewOf(msg({ scene: 'qr', qr: { url: 'https://v.org/', closeAt: null, voted: null } }))).toBe('qr');
-    expect(viewOf(msg({ scene: 'qr', overlay: 'blackout', qr: { url: 'https://v.org/', closeAt: null, voted: null } }))).toBe('black');
+    expect(viewOf(msg({ scene: 'qr', qr: { url: 'https://v.org/', closeAt: null, voted: null, caption: null } }))).toBe('qr');
+    expect(viewOf(msg({ scene: 'qr', overlay: 'blackout', qr: { url: 'https://v.org/', closeAt: null, voted: null, caption: null } }))).toBe('black');
   });
   it('таймер не зависит от того, насколько часы экрана уходят от серверных', () => {
     const serverNow = Date.parse('2026-12-24T20:00:00Z');

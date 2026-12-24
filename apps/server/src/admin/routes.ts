@@ -1,3 +1,5 @@
+import { unlink } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireRole } from '../auth/routes.js';
 import type { AuthService } from '../auth/service.js';
@@ -12,6 +14,8 @@ export interface AdminDeps {
   /** Что-то изменилось и экраны должны это подхватить: смена статуса сбрасывает сцену и финал в памяти. */
   onChange?: (kind: 'status' | 'config' | 'contestants') => void;
   now?: () => Date;
+  /** Каталог загруженных фотографий (как в PhotoDeps): без него файл стёртого фото не удаляется с диска. */
+  photoDir?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -165,10 +169,27 @@ export function registerAdmin(app: FastifyInstance, d: AdminDeps): void {
     if (!ev) return reply;
     if (ev.status === 'finished' || ev.status === 'archived') return err(reply, 409, 'event_frozen', FROZEN);
     if ((ev.windowStatus ?? 'not_open') !== 'not_open' && STRUCTURAL.some((k) => k in p.value)) return err(reply, 409, 'window_started', LOCKED);
+    // Старое фото снимается с диска при замене или удалении — иначе каталог только растёт (S-13).
+    let oldPhotoKey: string | null | undefined;
+    if ('photoKey' in p.value && d.photoDir) oldPhotoKey = (await d.admin.listContestants(ev.id)).find((c) => c.id === req.params.id)?.photoKey;
     const r = await d.admin.updateContestant(ev.id, req.params.id, p.value, actor(req));
     if (!r.ok) return r.reason === 'not_found' ? err(reply, 404, 'not_found', 'Участник не найден') : err(reply, 422, 'code_taken', 'Такой код уже занят');
+    if (oldPhotoKey && oldPhotoKey !== p.value.photoKey && d.photoDir) await unlink(join(d.photoDir, oldPhotoKey)).catch(() => {});
     d.onChange?.('contestants');
     return r.contestant;
+  });
+
+  // Право на удаление (CN-09, S-47): доступно всегда, даже у завершённого события — как отзыв согласия,
+  // а не как правка состава. Бюллетени ссылаются на участника по id/code, их это не трогает.
+  app.post<{ Params: { id: string } }>('/api/admin/contestants/:id/erase', adminOnly, async (req, reply) => {
+    if (!UUID.test(req.params.id)) return err(reply, 404, 'not_found', 'Участник не найден');
+    const ev = await resolve(req, reply);
+    if (!ev) return reply;
+    const r = await d.admin.eraseContestant(ev.id, req.params.id, actor(req));
+    if (!r.ok) return err(reply, 404, 'not_found', 'Участник не найден');
+    if (r.photoKey && d.photoDir) await unlink(join(d.photoDir, r.photoKey)).catch(() => {}); // уже мог быть удалён раньше
+    d.onChange?.('contestants');
+    return { ok: true };
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/contestants/:id/consents', adminOnly, async (req, reply) => {

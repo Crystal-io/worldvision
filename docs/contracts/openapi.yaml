@@ -382,6 +382,21 @@ paths:
         "404": { description: Не найден }
         "409": { description: Окно уже открывалось (window_started) }
         "422": { description: Неверные поля или код занят }
+  /admin/contestants/{id}/erase:
+    post:
+      tags: [admin]
+      summary: Удалить персональные данные по запросу (CN-09, S-47)
+      description: >-
+        Имя заменяется на code, дата рождения и фото (включая файл из PHOTO_DIR) стираются.
+        Код, страна, порядок и бюллетени не трогаем: на участника ссылается append-only журнал
+        голосов. Доступно всегда, в том числе у завершённого/архивного события — как отзыв
+        согласия, а не как правка состава. Журнал согласий (consent_records) не стирается.
+      security: [{ session: [admin] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "{ ok: true }" }
+        "404": { description: Не найден }
   /admin/photos:
     post:
       tags: [admin]
@@ -556,6 +571,7 @@ components:
             url: { type: string }
             closeAt: { type: [string, "null"], format: date-time, description: "Плановое закрытие окна для обратного отсчёта (по часам сервера; клиент считает сдвиг по ts)" }
             voted: { type: [integer, "null"], description: "«Проголосовало N», если display.qrShowVoted = true" }
+            caption: { type: [string, "null"], description: "Двуязычная подпись под QR: texts[locale].qrCaption по каждому языку из locales, иначе встроенный дефолт" }
         rows:
           type: array
           items:

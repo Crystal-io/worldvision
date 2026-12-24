@@ -202,3 +202,31 @@ describe('админка участников: согласия', () => {
     expect((await s.call('adm', 'POST', '/api/admin/contestants/ffffffff-ffff-4fff-8fff-ffffffffffff/consents', ok)).statusCode).toBe(404);
   });
 });
+
+describe('удаление персональных данных по запросу (CN-09, S-47)', () => {
+  it('имя заменяется на код, дата рождения и фото стираются; код и бюллетени не трогаем', async () => {
+    const s = await setup('not_open');
+    const id = (await s.call('adm', 'POST', '/api/admin/contestants', [{ ...UA, birthDate: '2012-01-01', photoKey: 'p/ua.jpg' }])).json().items[0].id as string;
+    const r = await s.call('adm', 'POST', `/api/admin/contestants/${id}/erase`);
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ ok: true });
+    const row = (await s.call('adm', 'GET', '/api/admin/contestants')).json().items[0];
+    expect(row).toMatchObject({ code: 'UA', name: 'UA', birthDate: null, photoKey: null, active: true });
+    expect(s.admin.auditLog.at(-1)).toMatchObject({ action: 'contestant.erase' });
+  });
+
+  it('доступно и при открытом окне, и у завершённого события (в отличие от обычной правки)', async () => {
+    const s = await setup('not_open');
+    const id = (await s.call('adm', 'POST', '/api/admin/contestants', [UA])).json().items[0].id as string;
+    s.events.view = view('open');
+    expect((await s.call('adm', 'POST', `/api/admin/contestants/${id}/erase`)).statusCode).toBe(200);
+    // PATCH обычно не тронет структурные поля при открытом окне, но erase это не PATCH и не блокируется статусом события
+    expect((await s.call('dir', 'POST', `/api/admin/contestants/${id}/erase`)).statusCode).toBe(403); // только admin
+    expect((await s.call(null, 'POST', `/api/admin/contestants/${id}/erase`)).statusCode).toBe(401);
+  });
+
+  it('неизвестный участник → 404', async () => {
+    const s = await setup();
+    expect((await s.call('adm', 'POST', '/api/admin/contestants/ffffffff-ffff-4fff-8fff-ffffffffffff/erase')).statusCode).toBe(404);
+  });
+});

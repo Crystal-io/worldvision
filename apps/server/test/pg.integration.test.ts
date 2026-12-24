@@ -310,6 +310,21 @@ describe('POST /api/ballots на PostgreSQL', () => {
       expect(await admin.listConsents('00000000-0000-4000-8000-000000000000', zz.id)).toBeNull();
       expect(await admin.addConsent('00000000-0000-4000-8000-000000000000', zz.id, c(true), 'adm')).toBe(false);
     });
+
+    it('удаление по запросу (CN-09): имя → код, дата рождения и фото стёрты; код и журнал согласий целы', async () => {
+      const r = await admin.createContestants(eventId, [{ ...item('ZZ4', 93), birthDate: '2012-04-25', photoKey: 'ua.jpg' }], 'adm');
+      const zz = r.ok ? r.created[0]! : null;
+      expect(zz).not.toBeNull();
+      const before = (await admin.listConsents(eventId, zz!.id))!.length;
+      const erased = await admin.eraseContestant(eventId, zz!.id, 'adm');
+      expect(erased).toEqual({ ok: true, photoKey: 'ua.jpg' });
+      const row = (await admin.listContestants(eventId)).find((x) => x.id === zz!.id)!;
+      expect(row).toMatchObject({ code: 'ZZ4', name: 'ZZ4', birthDate: null, photoKey: null, active: true });
+      expect((await admin.listConsents(eventId, zz!.id))!.length).toBe(before); // журнал согласий — не персональные данные, не стирается
+      expect(await admin.eraseContestant('00000000-0000-4000-8000-000000000000', zz!.id, 'adm')).toEqual({ ok: false, reason: 'not_found' });
+      const actions = (await new PgEventStore(pool).listAudit(eventId, 50)).map((a) => a.action);
+      expect(actions).toEqual(expect.arrayContaining(['contestant.erase']));
+    });
   });
 
   describe('события и конфигурация на PostgreSQL', () => {

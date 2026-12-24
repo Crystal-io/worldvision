@@ -4,7 +4,7 @@ import * as api from './api';
 import { Contestants } from './Contestants';
 import { EventTab } from './EventTab';
 import { ConfirmBox, type Confirm } from './Confirm';
-import { qrSvg } from '@worldvision/qr';
+import { qrCardsHtml, qrSvg } from '@worldvision/qr';
 import { EXPORTS, SCENES, WINDOW_LABEL, allowed, auditLine, caps, compare, ROLE_LABEL, toggleId, type ExportKind } from './logic';
 import type { ApiResult, AuditItem, BallotItem, ChainCheck, ControlState, Me, Overlay } from './types';
 
@@ -16,6 +16,16 @@ export function downloadQr(url: string): void {
   a.download = 'worldvision-qr.svg';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Печатные карточки для столов (S-23): открывает лист A4 с карточками выбранного размера в новой вкладке. */
+export function printQrCards(url: string, eventName: string, sizeMm: number): void {
+  const html = qrCardsHtml({ url, eventName, caption: 'Голосуйте с телефона · Scan to vote', sizeMm });
+  const w = window.open('', '_blank');
+  if (!w) return;
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
 }
 
 /** Отдать браузеру готовый файл под именем, которое прислал сервер. */
@@ -168,6 +178,7 @@ export function App() {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [target, setTarget] = useState('');
   const [tab, setTab] = useState<'show' | 'people' | 'event'>('show');
+  const [cardSize, setCardSize] = useState(70);
   const [eventId, setEventId] = useState<string | null>(null);
 
   useEffect(() => { api.me().then((r) => setMe(r.ok ? r.data : null)); }, []);
@@ -292,6 +303,15 @@ export function App() {
               {s.raw.map((x) => <option key={x.code} value={x.code}>Предвыбор: {x.code}</option>)}
             </select>
             <button onClick={() => downloadQr(s.voteUrl)}>Скачать QR (SVG)</button>
+          </div>
+          <div class="actions wrap-btn">
+            <span class="hint">Карточки на стол:</span>
+            <select value={cardSize} onChange={(e) => setCardSize(Number((e.target as HTMLSelectElement).value))}>
+              <option value={50}>50×50 мм</option>
+              <option value={70}>70×70 мм</option>
+              <option value={100}>100×100 мм</option>
+            </select>
+            <button onClick={() => printQrCards(s.voteUrl, s.name, cardSize)}>Печать карточек (PDF)</button>
           </div>
           <p class="hint">Таймер только на экране: окно закрывает режиссёр кнопкой.</p>
         </Panel>

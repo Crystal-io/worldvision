@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import type {
-  AdminContestant, AdminStore, ConfigVersion, ConsentEntry, ConsentInput, ContestantInput, ContestantPatch, CreateResult, EventDetail, EventStatus,
+  AdminContestant, AdminStore, ConfigVersion, ConsentEntry, ConsentInput, ContestantInput, ContestantPatch, CreateResult, EraseResult, EventDetail, EventStatus,
   EventSummary, Purpose, SaveGuard, SaveResult, UpdateResult,
 } from './types.js';
 
@@ -188,6 +188,25 @@ export class PgAdminStore implements AdminStore {
     }
     const out = await this.pool.query(`select ${COLS} from contestants c where c.id = $1`, [id]);
     return { ok: true, contestant: map(out.rows[0]) };
+  }
+
+  async eraseContestant(eventId: string, id: string, actor: string): Promise<EraseResult> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('begin');
+      const cur = await client.query(`select photo_key from contestants where id = $1 and event_id = $2 for update`, [id, eventId]);
+      if (!cur.rowCount) { await client.query('rollback'); return { ok: false, reason: 'not_found' }; }
+      const photoKey = cur.rows[0].photo_key as string | null;
+      await client.query(`update contestants set name = code, birth_date = null, photo_key = null where id = $1`, [id]);
+      await client.query(`insert into audit_log(event_id, actor, action, payload) values ($1,$2,'contestant.erase',$3)`, [eventId, actor, { id }]);
+      await client.query('commit');
+      return { ok: true, photoKey };
+    } catch (e) {
+      await client.query('rollback').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 
   async addConsent(eventId: string, id: string, c: ConsentInput, actor: string): Promise<boolean> {

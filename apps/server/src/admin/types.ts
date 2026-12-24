@@ -52,6 +52,8 @@ export interface ConsentEntry {
 
 export type CreateResult = { ok: true; created: AdminContestant[] } | { ok: false; taken: string[] };
 export type UpdateResult = { ok: true; contestant: AdminContestant } | { ok: false; reason: 'not_found' | 'code_taken' };
+/** Удаление персональных данных по запросу (CN-09, S-47): имя и фото — с кодом бюллетени не теряют ссылку. */
+export type EraseResult = { ok: true; photoKey: string | null } | { ok: false; reason: 'not_found' };
 
 export type EventStatus = 'draft' | 'configured' | 'rehearsal' | 'live' | 'finished' | 'archived';
 export type WindowState = 'not_open' | 'open' | 'closed';
@@ -99,6 +101,12 @@ export interface AdminStore {
   listContestants(eventId: string): Promise<AdminContestant[]>;
   createContestants(eventId: string, items: ContestantInput[], actor: string): Promise<CreateResult>;
   updateContestant(eventId: string, id: string, patch: ContestantPatch, actor: string): Promise<UpdateResult>;
+  /**
+   * Право на удаление (CN-09): имя заменяется на код, дата рождения и фото стираются.
+   * Код, страна, порядок и бюллетени не трогаем — на участника ссылается append-only журнал голосов.
+   * Доступно всегда, в том числе у завершённого/архивного события (как и отзыв согласия).
+   */
+  eraseContestant(eventId: string, id: string, actor: string): Promise<EraseResult>;
   addConsent(eventId: string, id: string, c: ConsentInput, actor: string): Promise<boolean>;
   listConsents(eventId: string, id: string): Promise<ConsentEntry[] | null>;
 }

@@ -83,7 +83,7 @@ function Qr({ m, at }: { m: BoardMessage; at: number }) {
   const left = qr.closeAt ? remainingMs(qr.closeAt, m.ts, at, now) : null;
   return (
     <main class="center qrscreen">
-      <div class="kicker">Голосуйте с телефона · Scan to vote</div>
+      <div class="kicker">{qr.caption ?? 'Голосуйте с телефона · Scan to vote'}</div>
       <svg class="qrcode" viewBox={`0 0 ${size} ${size}`} shape-rendering="crispEdges" role="img" aria-label={qr.url}>
         <rect width={size} height={size} fill="#fff" />
         <path d={d} fill="#000" />

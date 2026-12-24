@@ -95,6 +95,17 @@ export class MemoryAdminStore implements AdminStore {
     return { ok: true, contestant: r };
   }
 
+  async eraseContestant(_e: string, id: string, actor: string) {
+    const r = this.rows.find((x) => x.id === id);
+    if (!r) return { ok: false as const, reason: 'not_found' as const };
+    const photoKey = r.photoKey;
+    r.name = r.code; // не пустая строка (валидация), но уже не персональные данные
+    r.birthDate = null;
+    r.photoKey = null;
+    this.auditLog.push({ actor, action: 'contestant.erase', payload: { id } });
+    return { ok: true as const, photoKey };
+  }
+
   async addConsent(_e: string, id: string, c: ConsentInput, actor: string) {
     const r = this.rows.find((x) => x.id === id);
     if (!r) return false;

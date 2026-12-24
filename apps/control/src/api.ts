@@ -61,6 +61,7 @@ export const adminPatch = (id: string, patch: Partial<NewContestant> & { active?
 export const adminConsent = (id: string, c: { purpose: Purpose; granted: boolean; textVersion: string; method: string; proofRef?: string; expiresAt?: string }, event?: string | null) =>
   call<unknown>('POST', `admin/contestants/${id}/consents${ev(event)}`, c);
 export const adminConsents = (id: string, event?: string | null) => call<{ items: ConsentLogItem[] }>('GET', `admin/contestants/${id}/consents${ev(event)}`);
+export const adminErase = (id: string, event?: string | null) => call<{ ok: true }>('POST', `admin/contestants/${id}/erase${ev(event)}`, {});
 
 /**
  * Загрузка фотографии: тело запроса — сам файл (сервер не разбирает multipart).

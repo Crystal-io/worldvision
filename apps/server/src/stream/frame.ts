@@ -21,6 +21,19 @@ export interface QrInfo {
   closeAt: string | null;
   /** «Проголосовало N», если включено в конфиге; иначе null. */
   voted: number | null;
+  /** Двуязычная подпись под QR: `texts[locale].qrCaption` по каждому языку из `locales`, иначе дефолт. */
+  caption: string | null;
+}
+
+/** На случай, если в конфиге нет ни locales, ни texts.*.qrCaption — подпись должна быть всегда. */
+const DEFAULT_QR_CAPTION: Record<string, string> = { ru: 'Голосуйте с телефона', en: 'Scan to vote' };
+
+function qrCaption(cfg: Record<string, any>): string | null {
+  const locales: string[] = Array.isArray(cfg.locales) && cfg.locales.length ? cfg.locales : ['ru', 'en'];
+  const parts = locales
+    .map((loc) => (typeof cfg.texts?.[loc]?.qrCaption === 'string' && cfg.texts[loc].qrCaption ? cfg.texts[loc].qrCaption : DEFAULT_QR_CAPTION[loc]))
+    .filter((x): x is string => typeof x === 'string' && x.length > 0);
+  return parts.length ? parts.join(' · ') : null;
 }
 
 export interface BoardMessage {
@@ -158,5 +171,6 @@ function buildQr(view: EventView, state: BoardState, env: { publicUrl: string; v
     url: voteUrl(env.publicUrl, code),
     closeAt: open && state.closeAtMs ? new Date(state.closeAtMs).toISOString() : null,
     voted: view.config.display?.qrShowVoted === true ? env.voted : null,
+    caption: qrCaption(view.config ?? {}),
   };
 }

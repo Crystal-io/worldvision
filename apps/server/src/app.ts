@@ -98,7 +98,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   if (deps.photoDir && deps.auth) registerPhotos(app, { auth: deps.auth, dir: deps.photoDir });
 
   if (deps.admin && deps.auth && deps.control) registerAdmin(app, {
-    auth: deps.auth, admin: deps.admin,
+    auth: deps.auth, admin: deps.admin, photoDir: deps.photoDir,
     onChange: (kind) => (kind === 'status' ? deps.stream?.resetState() : deps.stream?.invalidate()),
   });
 

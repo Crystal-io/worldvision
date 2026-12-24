@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as jsqrModule from 'jsqr';
-import { qrModules, qrPath, qrSvg } from '../src/index.js';
+import { qrCardsHtml, qrCardsPerSheet, qrModules, qrPath, qrSvg } from '../src/index.js';
 
 // jsqr — CommonJS: в зависимости от загрузчика функция лежит в default или в самом модуле
 const jsQR = ((jsqrModule as any).default ?? jsqrModule) as (d: Uint8ClampedArray, w: number, h: number) => { data: string } | null;
@@ -52,5 +52,21 @@ describe('qr', () => {
     expect(s.startsWith('<svg xmlns=')).toBe(true);
     expect(s).toContain('fill="#fff"');
     expect(s).toContain('<title>Vote x</title>');
+  });
+  it('карточки на A4: размер влияет на число карточек на листе', () => {
+    expect(qrCardsPerSheet(70)).toBeGreaterThan(qrCardsPerSheet(100));
+    expect(qrCardsPerSheet(50)).toBeGreaterThan(qrCardsPerSheet(70));
+    expect(qrCardsPerSheet(70)).toBeGreaterThanOrEqual(1);
+  });
+  it('печатный лист: нужное число карточек, подпись и имя события экранированы', () => {
+    const html = qrCardsHtml({ url: 'https://vote.example.org/', eventName: 'WorldVision <2026>', caption: 'Голосуйте · Vote', sizeMm: 70, count: 3 });
+    expect(html.match(/class="card"/g)?.length).toBe(3);
+    expect(html).toContain('WorldVision &lt;2026&gt;');
+    expect(html).toContain('Голосуйте · Vote');
+    expect(html).toContain('@page { size: A4;');
+  });
+  it('печатный лист: по умолчанию заполняет лист A4 целиком', () => {
+    const html = qrCardsHtml({ url: 'https://vote.example.org/', sizeMm: 70 });
+    expect(html.match(/class="card"/g)?.length).toBe(qrCardsPerSheet(70));
   });
 });
