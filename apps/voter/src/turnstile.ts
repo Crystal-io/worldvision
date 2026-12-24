@@ -8,7 +8,7 @@ declare global {
   }
 }
 
-const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? '1x00000000000000000000AA'; // тестовый ключ Cloudflare: всегда проходит
+const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '1x00000000000000000000AA'; // тестовый ключ Cloudflare: всегда проходит
 let scriptP: Promise<void> | null = null;
 
 function loadScript(): Promise<void> {

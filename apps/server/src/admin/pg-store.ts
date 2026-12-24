@@ -31,6 +31,16 @@ function mapDetail(x: any): EventDetail {
   return { ...mapSummary(x), config: x.config ?? {}, roundId: x.round_id ?? null, activeContestants: x.active_contestants, liveBallots: x.live_ballots, otherActive: x.other_active };
 }
 
+/**
+ * audit_log неизменяем (триггер), стереть из него потом нечего: значения персональных полей туда
+ * не пишем вовсе, только их названия (CN-09).
+ */
+function auditChanges(patch: ContestantPatch) {
+  const { name, birthDate, photoKey, ...changes } = patch;
+  const personal = Object.entries({ name, birthDate, photoKey }).filter(([, v]) => v !== undefined).map(([k]) => k);
+  return { changes, ...(personal.length ? { personal } : {}) };
+}
+
 export class PgAdminStore implements AdminStore {
   constructor(private readonly pool: pg.Pool) {}
 
@@ -177,7 +187,7 @@ export class PgAdminStore implements AdminStore {
       await client.query('begin');
       const r = await client.query(`update contestants set ${sets.join(', ')} where id = $${vals.length - 1} and event_id = $${vals.length} returning id`, vals);
       if (!r.rowCount) { await client.query('rollback'); return { ok: false, reason: 'not_found' }; }
-      await client.query(`insert into audit_log(event_id, actor, action, payload) values ($1,$2,'contestant.update',$3)`, [eventId, actor, { id, changes: patch }]);
+      await client.query(`insert into audit_log(event_id, actor, action, payload) values ($1,$2,'contestant.update',$3)`, [eventId, actor, { id, ...auditChanges(patch) }]);
       await client.query('commit');
     } catch (e) {
       await client.query('rollback').catch(() => {});

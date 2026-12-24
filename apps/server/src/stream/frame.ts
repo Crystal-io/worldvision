@@ -28,7 +28,7 @@ export interface QrInfo {
 /** На случай, если в конфиге нет ни locales, ни texts.*.qrCaption — подпись должна быть всегда. */
 const DEFAULT_QR_CAPTION: Record<string, string> = { ru: 'Голосуйте с телефона', en: 'Scan to vote' };
 
-function qrCaption(cfg: Record<string, any>): string | null {
+export function qrCaption(cfg: Record<string, any>): string | null {
   const locales: string[] = Array.isArray(cfg.locales) && cfg.locales.length ? cfg.locales : ['ru', 'en'];
   const parts = locales
     .map((loc) => (typeof cfg.texts?.[loc]?.qrCaption === 'string' && cfg.texts[loc].qrCaption ? cfg.texts[loc].qrCaption : DEFAULT_QR_CAPTION[loc]))

@@ -325,6 +325,16 @@ describe('POST /api/ballots на PostgreSQL', () => {
       const actions = (await new PgEventStore(pool).listAudit(eventId, 50)).map((a) => a.action);
       expect(actions).toEqual(expect.arrayContaining(['contestant.erase']));
     });
+
+    it('журнал действий не хранит имя, дату рождения и фото: только названия изменённых полей (CN-09)', async () => {
+      const r = await admin.createContestants(eventId, [item('ZZ5', 94)], 'adm');
+      const id = r.ok ? r.created[0]!.id : '';
+      await admin.updateContestant(eventId, id, { name: 'Секретное Имя', birthDate: '2013-07-19', photoKey: 'secret.jpg', order: 95 }, 'adm');
+      const audit = await new PgEventStore(pool).listAudit(eventId, 50);
+      const entry = audit.find((a) => a.action === 'contestant.update' && a.payload.id === id)!;
+      expect(entry.payload).toEqual({ id, changes: { order: 95 }, personal: ['name', 'birthDate', 'photoKey'] });
+      expect(JSON.stringify(audit)).not.toMatch(/Секретное Имя|2013-07-19|secret\.jpg/);
+    });
   });
 
   describe('события и конфигурация на PostgreSQL', () => {

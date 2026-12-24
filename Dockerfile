@@ -4,6 +4,7 @@ WORKDIR /app
 RUN corepack enable
 # Сначала манифесты: слой с зависимостями переживает правки кода.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/countries/package.json ./packages/countries/
 COPY packages/engine/package.json ./packages/engine/
 COPY packages/qr/package.json ./packages/qr/
 COPY apps/server/package.json ./apps/server/
@@ -13,6 +14,9 @@ COPY apps/control/package.json ./apps/control/
 RUN pnpm install --frozen-lockfile
 COPY packages ./packages
 COPY apps ./apps
+# Публичный ключ Turnstile вшивается в сборку зрителя. Без него берётся тестовый, и боевой сервер отклонит все голоса.
+ARG VITE_TURNSTILE_SITE_KEY
+ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
 RUN pnpm -r build && pnpm prune --prod
 
 FROM node:22-alpine AS runtime
@@ -30,6 +34,8 @@ COPY db ./db
 COPY --from=build /app/apps/voter/dist ./static/voter
 COPY --from=build /app/apps/scoreboard/dist ./static/board
 COPY --from=build /app/apps/control/dist ./static/admin
+# Том с фотографиями наследует владельца каталога из образа: без этого процесс под node не сможет писать.
+RUN mkdir -p /data/photos && chown node:node /data/photos
 EXPOSE 3000
 USER node
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s \

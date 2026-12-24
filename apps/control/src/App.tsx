@@ -19,13 +19,15 @@ export function downloadQr(url: string): void {
 }
 
 /** Печатные карточки для столов (S-23): открывает лист A4 с карточками выбранного размера в новой вкладке. */
-export function printQrCards(url: string, eventName: string, sizeMm: number): void {
-  const html = qrCardsHtml({ url, eventName, caption: 'Голосуйте с телефона · Scan to vote', sizeMm });
+export function printQrCards(url: string, eventName: string, caption: string | null, sizeMm: number): void {
+  const html = qrCardsHtml({ url, eventName, caption: caption ?? '', sizeMm });
   const w = window.open('', '_blank');
   if (!w) return;
   w.document.open();
   w.document.write(html);
   w.document.close();
+  w.focus();
+  w.print(); // всё на странице встроено (SVG, системный шрифт) — ждать загрузки нечего
 }
 
 /** Отдать браузеру готовый файл под именем, которое прислал сервер. */
@@ -311,7 +313,7 @@ export function App() {
               <option value={70}>70×70 мм</option>
               <option value={100}>100×100 мм</option>
             </select>
-            <button onClick={() => printQrCards(s.voteUrl, s.name, cardSize)}>Печать карточек (PDF)</button>
+            <button onClick={() => printQrCards(s.voteUrl, s.name, s.qrCaption, cardSize)}>Печать карточек (PDF)</button>
           </div>
           <p class="hint">Таймер только на экране: окно закрывает режиссёр кнопкой.</p>
         </Panel>

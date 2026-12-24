@@ -26,7 +26,7 @@
 
 1. В [Neon](https://neon.com) создать проект, скопировать строку подключения (с `?sslmode=require`).
 2. В Render: New → Blueprint, указать этот репозиторий. `render.yaml` создаст сервис из `Dockerfile`.
-3. Заполнить переменные, которые Render спросит: `DATABASE_URL` (из Neon), `TURNSTILE_SECRET` (боевой ключ Cloudflare), `PUBLIC_URL` (адрес сервиса, он же попадёт в QR).
+3. Заполнить переменные, которые Render спросит: `DATABASE_URL` (из Neon), `TURNSTILE_SECRET` и `VITE_TURNSTILE_SITE_KEY` (секретный и публичный ключи одного виджета Cloudflare), `PUBLIC_URL` (адрес сервиса, он же попадёт в QR).
 4. Первый выкат сам накатит миграции: контейнер запускает `migrate.js` перед `main.js`.
 5. Создать сотрудников: `node apps/server/dist/auth/cli.js <логин> <роли>` в shell сервиса.
 
@@ -36,7 +36,7 @@
 
 ```sh
 git clone https://github.com/Crystal-io/worldvision.git && cd worldvision
-cp .env.example .env    # заполнить DOMAIN, POSTGRES_PASSWORD, DEVICE_HASH_SECRET, TURNSTILE_SECRET
+cp .env.example .env    # заполнить DOMAIN, POSTGRES_PASSWORD, DEVICE_HASH_SECRET, TURNSTILE_SECRET, VITE_TURNSTILE_SITE_KEY
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 

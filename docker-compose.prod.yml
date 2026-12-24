@@ -16,7 +16,10 @@ services:
       retries: 10
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?нужен VITE_TURNSTILE_SITE_KEY}
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }

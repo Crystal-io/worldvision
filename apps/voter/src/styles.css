@@ -1,4 +1,4 @@
-:root { --bg:#14102b; --card:#201a44; --line:#3a3270; --fg:#f4f1ff; --muted:#b4acd8; --accent:#ff5fa2; --ok:#5fe3a1; color-scheme: dark; }
+:root { --bg:#14102b; --card:#201a44; --line:#3a3270; --fg:#f4f1ff; --muted:#b4acd8; --accent:#ff5fa2; --ok:#5fe3a1; --field:#7a6fc0; color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-text-size-adjust:100%; }
 main { max-width:560px; margin:0 auto; padding:12px 14px calc(24px + env(safe-area-inset-bottom)); }
@@ -15,7 +15,7 @@ button.chosen { background:var(--ok); border-color:var(--ok); color:#06241a; }
 button.icon { padding:0; width:44px; }
 button.wide { width:100%; min-height:52px; font-size:1.05rem; }
 :focus-visible { outline:3px solid #fff; outline-offset:2px; }
-select, input[type=search] { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+select, input[type=search] { min-height:44px; padding:0 12px; border:1px solid var(--field); border-radius:12px; background:var(--card); } /* граница поля ≥3:1 к фону (WCAG 1.4.11) */
 .filters { display:flex; gap:8px; margin:14px 0 8px; } .filters input { flex:1; min-width:0; } .filters select { max-width:42%; }
 ol, ul { list-style:none; margin:0; padding:0; }
 .picks li, .all li { display:flex; align-items:center; gap:8px; padding:8px; margin-bottom:6px; background:var(--card); border:1px solid var(--line); border-radius:14px; }

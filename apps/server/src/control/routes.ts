@@ -3,7 +3,7 @@ import { requireRole } from '../auth/routes.js';
 import type { AuthService } from '../auth/service.js';
 import type { EventStore } from '../event/types.js';
 import type { StreamHub } from '../stream/hub.js';
-import { voteUrl, type Scene } from '../stream/frame.js';
+import { qrCaption, voteUrl, type Scene } from '../stream/frame.js';
 
 export interface ControlDeps {
   auth: AuthService;
@@ -57,6 +57,7 @@ export function registerControl(app: FastifyInstance, d: ControlDeps): void {
       ballots: stats.ballots,
       quarantined: stats.quarantined,
       voteUrl: voteUrl(d.publicUrl ?? 'http://localhost:5173', null),
+      qrCaption: qrCaption(i.view.config ?? {}),
       qr: { code: d.hub.state.qrCode ?? null, closeAt: d.hub.state.closeAtMs && i.view.windowStatus === 'open' ? new Date(d.hub.state.closeAtMs).toISOString() : null },
       quarantineRequiresApprover: i.view.config.quarantine?.requireApprover === true,
       boardsConnected: d.hub.subscribers,

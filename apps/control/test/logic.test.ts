@@ -4,7 +4,7 @@ import type { ControlState } from '../src/types';
 
 const st = (o: Partial<ControlState> = {}, w: ControlState['window']['status'] = 'open'): ControlState => ({
   eventId: 'e', name: 'T', eventStatus: 'live', window: { status: w, opensAt: null, closesAt: null, graceSec: 5 },
-  scene: 'board', overlay: null, phase: 'live', mode: 'real', finale: null, ballots: 0, quarantined: 0, quarantineRequiresApprover: false, voteUrl: 'https://v.org/', qr: { code: null, closeAt: null }, boardsConnected: 0, raw: [], display: [], ...o,
+  scene: 'board', overlay: null, phase: 'live', mode: 'real', finale: null, ballots: 0, quarantined: 0, quarantineRequiresApprover: false, voteUrl: 'https://v.org/', qrCaption: null, qr: { code: null, closeAt: null }, boardsConnected: 0, raw: [], display: [], ...o,
 });
 
 describe('allowed', () => {

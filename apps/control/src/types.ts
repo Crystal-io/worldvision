@@ -15,6 +15,8 @@ export interface ControlState {
   quarantined: number;
   quarantineRequiresApprover: boolean;
   voteUrl: string;
+  /** Та же подпись, что под QR на экране: для печатных карточек. */
+  qrCaption: string | null;
   qr: { code: string | null; closeAt: string | null };
   boardsConnected: number;
   raw: { code: string; points: number }[];

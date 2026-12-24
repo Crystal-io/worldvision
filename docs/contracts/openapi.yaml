@@ -597,6 +597,7 @@ components:
         voteUrl: { type: string, description: "Постоянная ссылка из QR (PUBLIC_URL)" }
         qr: { type: object, properties: { code: { type: [string, "null"] }, closeAt: { type: [string, "null"], format: date-time } } }
         boardsConnected: { type: integer }
+        qrCaption: { type: [string, "null"], description: "Подпись под QR, та же для экрана и печатных карточек" }
         p95Ms: { type: number }
         raw: { type: array, items: { type: object, properties: { code: { type: string }, points: { type: integer } } } }
         display: { type: array, items: { type: object, properties: { code: { type: string }, points: { type: integer } } } }
