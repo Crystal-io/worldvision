@@ -24,6 +24,8 @@ export interface TransitionContext {
   otherActive: boolean;
   confirmed: boolean;
   confirmedTwice: boolean;
+  /** Языки без ссылки на privacy notice. */
+  missingPrivacy: string[];
 }
 
 export type TransitionVerdict = { ok: true; needsNewRound: boolean } | { ok: false; code: string; message: string };
@@ -41,6 +43,7 @@ export function checkTransition(c: TransitionContext): TransitionVerdict {
     if (c.otherActive) return no('another_event_active', 'Другое событие уже в репетиции или идёт: сначала завершите его');
   }
   if (c.to === 'live') {
+    if (c.missingPrivacy.length) return no('privacy_url_missing', `Нет ссылки на privacy notice для языков: ${c.missingPrivacy.join(', ')}. Заполните её в настройках события`);
     if (!c.confirmedTwice) return no('confirm_required', 'Запуск боевого события требует двойного подтверждения');
     // репетиционное окно уже могло быть открыто и закрыто: для боя понадобится новый раунд (закрытое окно не переоткрывается, D-28)
     return { ok: true, needsNewRound: c.windowStatus !== 'not_open' };

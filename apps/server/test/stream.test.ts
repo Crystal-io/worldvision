@@ -39,6 +39,10 @@ describe('кадр (buildFrameBody)', () => {
     expect(f.mode).toBe('real');
     expect(f.rows.map((r) => [r.code, r.score, r.rank])).toEqual([['BB', 18, 1], ['AA', 12, 2], ['CC', 12, 2], ['DD', 0, 4]]);
   });
+  it('topN: из настроек, по умолчанию 10', () => {
+    expect(buildFrameBody(view(), counts({}), state, 0).topN).toBe(10);
+    expect(buildFrameBody(view({ scoreboard: { topN: 3 } }), counts({}), state, 0).topN).toBe(3);
+  });
   it('согласия: имя и фото только при согласии', () => {
     const f = buildFrameBody(view(), counts({}), state, 0, 'https://cdn.x');
     const by = Object.fromEntries(f.rows.map((r) => [r.code, r]));

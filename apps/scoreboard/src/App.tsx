@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { qrPath } from '@worldvision/qr';
-import { applyMessage, clock, initialState, remainingMs, rowLabel, setLink, viewOf, winners } from './logic';
+import { PAGE_MS, applyMessage, clock, initialState, isTogether, layout, mosaic, moves, points, rotate, shuffle, remainingMs, rowLabel, setLink, viewOf, winners, type Move } from './logic';
 import { connect } from './stream';
 import type { BoardMessage, BoardState, Row } from './types';
 
@@ -30,9 +30,9 @@ function Score({ value }: { value: number }) {
   return <span class="score">{shown}</span>;
 }
 
-function Line({ r, index }: { r: Row; index: number }) {
+function Line({ r, index, move }: { r: Row; index?: number; move?: Move }) {
   return (
-    <li class={`row${r.rank <= 3 ? ` top top${r.rank}` : ''}`} style={{ '--i': index }}>
+    <li class={`row${r.rank <= 3 ? ` top top${r.rank}` : ''}${move ? ` ${move}` : ''}`} style={index === undefined ? undefined : { '--i': index }}>
       <span class="rank">{r.rank}</span>
       {r.flag && <span class="flag">{r.flag}</span>}
       {r.photoUrl ? <img class="photo" src={r.photoUrl} alt="" /> : <span class="photo ph" />}
@@ -42,14 +42,49 @@ function Line({ r, index }: { r: Row; index: number }) {
   );
 }
 
+/** Подсветка перестановок: стрелка «вверх/вниз» держится пару секунд после смены места. */
+function useMoves(rows: Row[]): Map<string, Move> {
+  const ranks = useRef(new Map<string, number>());
+  const [shown, setShown] = useState(new Map<string, Move>());
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    const changed = moves(ranks.current, rows);
+    ranks.current = new Map(rows.map((r) => [r.code, r.rank]));
+    if (!changed.size) return;
+    setShown(changed);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setShown(new Map()), 2000);
+  }, [rows]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return shown;
+}
+
+/**
+ * Первые topN — крупно, остальные листаются внизу. В финале листать нельзя: при «уравнивании»
+ * все должны быть видны разом, поэтому весь список ложится сеткой.
+ */
 function Board({ m }: { m: BoardMessage }) {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), PAGE_MS);
+    return () => clearInterval(id);
+  }, []);
+  const moved = useMoves(m.rows);
+  const all = m.phase === 'finale' && m.rows.length > m.topN;
+  const { top, rest, page, pages } = layout(m.rows, all ? undefined : m.topN, tick);
   return (
-    <main class="board" style={{ '--n': m.rows.length }}>
+    <main class={`board${all ? ' all' : pages ? ' paged' : ''}`} style={{ '--n': top.length, '--lines': Math.ceil(top.length / 4) }}>
       <header>
         <h1>{TITLE}</h1>
         {m.banner && <div class="banner">{m.banner}</div>}
       </header>
-      <ol class="rows">{m.rows.map((r, i) => <Line key={r.code} r={r} index={i} />)}</ol>
+      <ol class="rows">{top.map((r, i) => <Line key={r.code} r={r} index={i} move={moved.get(r.code)} />)}</ol>
+      {pages > 0 && (
+        <section class="rest">
+          <ol key={page}>{rest.map((r) => <Line key={r.code} r={r} move={moved.get(r.code)} />)}</ol>
+          <div class="pager">{page + 1} / {pages}</div>
+        </section>
+      )}
     </main>
   );
 }
@@ -66,6 +101,58 @@ function Winner({ m }: { m: BoardMessage }) {
           <Score value={r.score} />
         </div>
       ))}
+    </main>
+  );
+}
+
+/** «Хоровод»: раз в SWAP_MS часть участников гаснет на FADE_MS и появляется на местах друг друга. */
+const SWAP_MS = 1800;
+const FADE_MS = 700;
+const SWAP_SHARE = 0.12;
+
+/**
+ * Финал «все вместе»: не таблица, а равные круги без мест и чисел. Места случайны и всё время
+ * меняются, поэтому никто не стоит «выше» или «первым». Общий балл написан один раз.
+ */
+function Together({ m }: { m: BoardMessage }) {
+  // Порядок строк с сервера — по сырым баллам: его нельзя переносить на экран.
+  const rows = useMemo(() => [...m.rows].sort((a, b) => (a.code < b.code ? -1 : 1)), [m.rows]);
+  const { cols, lines, slots } = useMemo(() => mosaic(rows.length), [rows.length]);
+  const [seats, setSeats] = useState(() => shuffle(rows.map((_, i) => i)));
+  const [hidden, setHidden] = useState(new Set<number>());
+  useEffect(() => {
+    const everyone = rows.map((_, i) => i);
+    setSeats(shuffle(everyone));
+    let later: ReturnType<typeof setTimeout>;
+    const id = setInterval(() => {
+      const moving = shuffle(everyone).slice(0, Math.max(2, Math.round(everyone.length * SWAP_SHARE)));
+      setHidden(new Set(moving));
+      later = setTimeout(() => {
+        setSeats((s) => rotate(s, moving));
+        setHidden(new Set());
+      }, FADE_MS);
+    }, SWAP_MS);
+    return () => { clearInterval(id); clearTimeout(later); };
+  }, [rows.length]);
+  return (
+    <main class="together" style={{ '--cols': cols, '--lines': lines }}>
+      <header>
+        <h1>{m.banner ?? TITLE}</h1>
+        <p>У каждого {points(rows[0]!.score)}</p>
+      </header>
+      <ul>
+        {rows.map((r, i) => {
+          const s = slots[seats[i] ?? i]!;
+          return (
+            <li key={r.code} class={hidden.has(i) ? 'away' : ''} style={{ left: `${s.x}%`, top: `${s.y}%` }}>
+              <div class="bob" style={{ animationDelay: `${-(i % 13) * 0.45}s` }}>
+                {r.photoUrl ? <img src={r.photoUrl} alt="" /> : <span class="disc">{r.flag ?? rowLabel(r).slice(0, 1)}</span>}
+                <span class="who">{rowLabel(r)}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </main>
   );
 }
@@ -109,6 +196,8 @@ export function App() {
   let body;
   if (v === 'black') body = <div class="black" />;
   else if (v === 'emergency') body = <main class="center"><div class="kicker">Технический перерыв</div><h1>Скоро продолжим</h1></main>;
+  // Когда все равны, победитель — каждый: и табло, и сцена победителя показывают «хоровод».
+  else if ((v === 'board' || v === 'winner') && st.msg && isTogether(st.msg)) body = <Together m={st.msg} />;
   else if (v === 'winner' && st.msg) body = <Winner m={st.msg} />;
   else if (v === 'qr' && st.msg) body = <Qr m={st.msg} at={st.at} />;
   else if (v === 'board' && st.msg) body = <Board m={st.msg} />;

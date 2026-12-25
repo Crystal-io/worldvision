@@ -29,7 +29,10 @@ services:
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:?нужен TURNSTILE_SECRET}
       PUBLIC_URL: https://${DOMAIN:?нужен DOMAIN}
       COOKIE_SECURE: "true"
-      LIMIT_PER_IP_PER_MIN: ${LIMIT_PER_IP_PER_MIN:-60}
+      # Перед приложением только Caddy во внутренней сети: адрес зрителя берётся из его X-Forwarded-For.
+      TRUST_PROXY: uniquelocal
+      # Зал за одним Wi-Fi — это один IP на всех: запас под 3000 голосов в минуту (TQ-1).
+      LIMIT_PER_IP_PER_MIN: ${LIMIT_PER_IP_PER_MIN:-3000}
       LIMIT_PER_DEVICE_PER_MIN: ${LIMIT_PER_DEVICE_PER_MIN:-6}
       # Фотографии участников лежат в томе: без него они исчезнут вместе с контейнером.
       PHOTO_DIR: /data/photos

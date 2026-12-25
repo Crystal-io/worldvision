@@ -33,7 +33,42 @@ body { background: #0d0a1f; color: #fff; font-family: system-ui, "Segoe UI", san
 .flag.big { font-size: 1.4em; }
 .link { position: absolute; right: 1.5vw; bottom: 1.5vh; padding: .5vh 1vw; border-radius: 1vh; font-size: 2vh; background: rgba(0,0,0,.6); z-index: 9; }
 .link.lost { background: #b3261e; }
-@media (prefers-reduced-motion: reduce) { .row { transition: none; } }
+.row.up { box-shadow: inset .6vw 0 0 #4fe08a; animation: up 2s ease-out; }
+.row.down { box-shadow: inset .6vw 0 0 #ff6b6b; }
+@keyframes up { from { background-color: rgba(79,224,138,.45); } }
+
+/* Под «остальными» строки ниже: кегль меньше, чтобы фото не вылезали из строки. */
+.board.paged .rows .row { font-size: min(3.4vh, calc(50vh / var(--n))); }
+
+.rest { height: 27vh; display: flex; flex-direction: column; padding-top: 1vh; }
+.rest ol { list-style: none; padding: 0; flex: 1; display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, 1fr); grid-template-columns: 1fr 1fr; gap: .6vh 1.5vw; animation: page .5s ease-out; }
+.rest .row, .board.all .row { position: static; min-width: 0; min-height: 0; height: auto; }
+.rest .row { font-size: 2.6vh; }
+.pager { text-align: right; font-size: 1.8vh; opacity: .6; font-variant-numeric: tabular-nums; }
+@keyframes page { from { opacity: 0; transform: translateY(1.5vh); } }
+
+/* Финал «все вместе»: весь список на одном экране, четыре колонки. */
+.board.all .rows { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--lines), 1fr); grid-template-columns: repeat(4, 1fr); gap: .4vh .8vw; min-height: 0; }
+.board.all .row { font-size: min(3vh, calc(55vh / var(--lines))); gap: .5vw; padding: 0 .6vw; }
+.board.all .photo, .board.all .rank { display: none; }
+.board.all .score { min-width: 0; }
+
+@media (prefers-reduced-motion: reduce) { .row { transition: none; } .row.up, .rest ol { animation: none; } }
+
+/* «Все вместе»: все круги одного размера и цвета — ни строк, ни мест, ни чисел у участников. */
+.together { height: 100%; display: flex; flex-direction: column; padding: 2vh 2vw; text-align: center; animation: appear 1.2s ease-out; }
+.together h1 { font-size: 7vh; background: linear-gradient(90deg, #ff4fa3, #ffd34f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.together p { font-size: 3.2vh; opacity: .85; }
+.together ul { list-style: none; padding: 0; position: relative; flex: 1; margin-top: 1.5vh; --d: min(calc(48vh / var(--lines)), calc(54vw / var(--cols))); }
+.together li { position: absolute; transform: translate(-50%, -50%); width: calc(94vw / (var(--cols) + .5)); transition: opacity .7s ease; }
+.together li.away { opacity: 0; }
+.together .bob { display: flex; flex-direction: column; align-items: center; gap: .5vh; animation: bob 6s ease-in-out infinite; }
+.together img, .together .disc { width: var(--d); height: var(--d); border-radius: 50%; object-fit: cover; box-shadow: 0 0 2.5vh rgba(255,211,79,.45); border: .3vh solid #ffd34f; }
+.together .disc { display: flex; align-items: center; justify-content: center; font-size: calc(var(--d) * .5); background: #2f2266; }
+.together .who { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: min(3vh, calc(var(--d) * .3)); }
+@keyframes bob { 50% { transform: translateY(-.8vh); } }
+@keyframes appear { from { opacity: 0; transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .together, .together .bob { animation: none; } .together li { transition: none; } }
 
 .qrscreen { gap: 2.5vh; }
 .qrcode { width: min(62vh, 44vw); height: min(62vh, 44vw); border-radius: 1.5vh; box-shadow: 0 0 6vh rgba(255,79,163,.35); }

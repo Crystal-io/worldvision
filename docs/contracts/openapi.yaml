@@ -343,7 +343,7 @@ paths:
         content: { application/json: { schema: { type: object, required: [to, confirmed], properties: { to: { type: string, enum: [configured, rehearsal, live, finished, archived] }, confirmed: { type: boolean }, confirmedTwice: { type: boolean } } } } }
       responses:
         "200": { description: Событие после перехода }
-        "409": { description: "invalid_transition, not_enough_contestants, another_event_active, window_not_closed, window_open, has_live_ballots" }
+        "409": { description: "invalid_transition, not_enough_contestants, another_event_active, window_not_closed, window_open, has_live_ballots, privacy_url_missing" }
         "422": { description: confirm_required }
   /admin/contestants:
     get:
@@ -572,6 +572,7 @@ components:
             closeAt: { type: [string, "null"], format: date-time, description: "Плановое закрытие окна для обратного отсчёта (по часам сервера; клиент считает сдвиг по ts)" }
             voted: { type: [integer, "null"], description: "«Проголосовало N», если display.qrShowVoted = true" }
             caption: { type: [string, "null"], description: "Двуязычная подпись под QR: texts[locale].qrCaption по каждому языку из locales, иначе встроенный дефолт" }
+        topN: { type: integer, minimum: 1, maximum: 100, description: "scoreboard.topN (по умолчанию 10): столько строк крупно, остальные листаются" }
         rows:
           type: array
           items:

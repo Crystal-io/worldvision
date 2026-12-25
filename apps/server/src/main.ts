@@ -19,6 +19,7 @@ const app = buildApp({
   deviceHashSecret: cfg.deviceHashSecret,
   limits: createLimits({ perIpPerMin: cfg.perIpPerMin, perDevicePerMin: cfg.perDevicePerMin }),
   trustCloudflare: cfg.trustCloudflare,
+  trustProxy: cfg.trustProxy,
   event: { events, photoBaseUrl: cfg.photoBaseUrl },
   stream: new StreamHub({ events, photoBaseUrl: cfg.photoBaseUrl, publicUrl: cfg.publicUrl }),
   control: { events, publicUrl: cfg.publicUrl },

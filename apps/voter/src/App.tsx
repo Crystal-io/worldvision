@@ -166,8 +166,9 @@ export function App() {
           })}
         </ol>
         <p class="links">
-          <a href={ev.texts?.privacyUrl ?? '#'} target="_blank" rel="noopener">{t('privacy')}</a>
-          {ev.texts?.rulesUrl && <> · <a href={ev.texts.rulesUrl} target="_blank" rel="noopener">{t('rules')}</a></>}
+          {ev.texts?.privacyUrl && <a href={ev.texts.privacyUrl} target="_blank" rel="noopener">{t('privacy')}</a>}
+          {ev.texts?.privacyUrl && ev.texts.rulesUrl && ' · '}
+          {ev.texts?.rulesUrl && <><a href={ev.texts.rulesUrl} target="_blank" rel="noopener">{t('rules')}</a></>}
         </p>
         <p class="msg" role="status" aria-live="polite">
           {sending ? (attempt > 1 ? t('retrying', { k: attempt }) : t('sending')) : ''}

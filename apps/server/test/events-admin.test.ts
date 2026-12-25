@@ -141,9 +141,27 @@ describe('события: конфигурация и версии', () => {
 describe('события: статусы', () => {
   const to = (to: string, extra: Record<string, unknown> = {}) => ({ to, confirmed: true, ...extra });
 
+  it('privacy-ссылка: без неё в бой нельзя, у боевого события её не убрать', async () => {
+    const { adm, admin, create } = await setup();
+    const ev = await create('Шоу', { scoring: { picksPerBallot: 3 } });
+    const url = `/api/admin/events/${ev.id}/config`;
+    await adm('PUT', `${url}?baseVersion=1`, ev.config);
+    await adm('POST', '/api/admin/contestants', people(3));
+    const st = (s: string) => adm('POST', `/api/admin/events/${ev.id}/status`, { to: s, confirmed: true, confirmedTwice: true });
+    await st('rehearsal');
+    const no = await st('live');
+    expect([no.statusCode, no.json().code]).toEqual([409, 'privacy_url_missing']);
+
+    const withUrl = { ...ev.config, texts: { ru: { privacyUrl: 'https://x.org/p' } } };
+    await adm('PUT', `${url}?baseVersion=2`, withUrl);
+    expect((await st('live')).statusCode).toBe(200);
+    expect(admin.events[0]!.status).toBe('live');
+    expect((await adm('PUT', `${url}?baseVersion=3`, ev.config)).json().code).toBe('privacy_url_missing');
+  });
+
   it('полный путь: configured → rehearsal → live (новый раунд после репетиции) → finished → archived', async () => {
     const { adm, admin, hub, create } = await setup();
-    const ev = await create('Шоу', { scoring: { picksPerBallot: 3 } });
+    const ev = await create('Шоу', { scoring: { picksPerBallot: 3 }, texts: { ru: { privacyUrl: 'https://x.org/p' } } });
     const st = (body: unknown) => adm('POST', `/api/admin/events/${ev.id}/status`, body);
 
     expect((await st(to('rehearsal'))).json().code).toBe('invalid_transition'); // сначала нужна сохранённая конфигурация

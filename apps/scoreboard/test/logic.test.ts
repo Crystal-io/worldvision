@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyMessage, backoffMs, clock, remainingMs, initialState, parseMessage, rowLabel, viewOf, winners } from '../src/logic';
+import { applyMessage, backoffMs, clock, isTogether, layout, mosaic, moves, points, rotate, shuffle, remainingMs, initialState, parseMessage, rowLabel, viewOf, winners } from '../src/logic';
 import type { BoardMessage, Row } from '../src/types';
 
 const row = (code: string, rank: number, name: string | null = null): Row => ({ code, rank, score: 0, name, photoUrl: null });
 const msg = (over: Partial<BoardMessage> = {}): BoardMessage => ({
-  type: 'frame', seq: 1, ts: '', mode: 'real', phase: 'live', scene: 'board', overlay: null, finaleT: null, banner: null, rows: [], qr: null, ...over,
+  type: 'frame', seq: 1, ts: '', mode: 'real', phase: 'live', scene: 'board', overlay: null, finaleT: null, banner: null, rows: [], qr: null, topN: 10, ...over,
 });
 
 describe('parseMessage', () => {
@@ -82,5 +82,50 @@ describe('экранный QR', () => {
   });
   it('applyMessage запоминает момент получения', () => {
     expect(applyMessage(initialState, msg({ seq: 3 }), 12345).at).toBe(12345);
+  });
+});
+
+describe('Top-N и перестановки (S-25)', () => {
+  const rows = Array.from({ length: 25 }, (_, i) => row(`C${i}`, i + 1));
+  it('первые N крупно, остальные страницами по кругу — каждый показан', () => {
+    const a = layout(rows, 10, 0);
+    expect(a.top).toHaveLength(10);
+    expect(a.pages).toBe(2);
+    expect([...a.top, ...a.rest, ...layout(rows, 10, 1).rest].map((r) => r.code)).toEqual(rows.map((r) => r.code));
+    expect(layout(rows, 10, 2).rest).toEqual(a.rest);
+  });
+  it('без topN или когда строк меньше — листать нечего', () => {
+    expect(layout(rows, undefined, 3).top).toHaveLength(25);
+    expect(layout(rows.slice(0, 4), 10, 3)).toMatchObject({ pages: 0, rest: [] });
+  });
+  it('перестановки: вверх, вниз, новые строки не подсвечиваются', () => {
+    const prev = new Map([['A', 2], ['B', 1]]);
+    expect([...moves(prev, [row('A', 1), row('B', 2), row('C', 3)])]).toEqual([['A', 'up'], ['B', 'down']]);
+  });
+});
+
+describe('финал «все вместе»', () => {
+  it('включается только в режиме уравнивания и после его конца', () => {
+    const done = { mode: 'equalize' as const, phase: 'finale' as const, finaleT: 1, rows: [row('A', 1), row('B', 1)] };
+    expect(isTogether(msg(done))).toBe(true);
+    expect(isTogether(msg({ ...done, finaleT: 0.5 }))).toBe(false);
+    expect(isTogether(msg({ ...done, mode: 'real' }))).toBe(false);
+  });
+  it('мест столько же, сколько участников, все разные и внутри поля', () => {
+    for (const n of [2, 12, 37, 100]) {
+      const { slots } = mosaic(n);
+      expect(new Set(slots.map((s) => `${s.x}:${s.y}`)).size).toBe(n);
+      expect(slots.every((s) => s.x > 0 && s.x < 100 && s.y > 0 && s.y < 100)).toBe(true);
+    }
+  });
+  it('перемешивание никого не теряет', () => {
+    expect(shuffle([1, 2, 3, 4, 5]).sort()).toEqual([1, 2, 3, 4, 5]);
+  });
+  it('смена мест: переезжают только выбранные, места не теряются и не двоятся', () => {
+    const out = rotate([0, 1, 2, 3, 4], [1, 3, 4]);
+    expect(out).toEqual([0, 3, 2, 4, 1]);
+  });
+  it('склонение баллов', () => {
+    expect([1, 2, 5, 11, 12, 21, 92].map(points)).toEqual(['1 балл', '2 балла', '5 баллов', '11 баллов', '12 баллов', '21 балл', '92 балла']);
   });
 });

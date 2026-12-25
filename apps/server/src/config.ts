@@ -10,6 +10,8 @@ export interface AppConfig {
   /** Адрес приложения зрителя, зашитый в QR (постоянный, без данных события). */
   publicUrl: string;
   trustCloudflare: boolean;
+  /** Адреса своих прокси (IP, подсети, `loopback`, `uniquelocal`): от них принимается X-Forwarded-For. */
+  trustProxy?: string;
   photoBaseUrl?: string;
   /** Каталог для загруженных фотографий участников; пусто — загрузка выключена (фото из внешнего CDN). */
   photoDir?: string;
@@ -54,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     perIpPerMin: positiveInt(env.LIMIT_PER_IP_PER_MIN, 10),
     perDevicePerMin: positiveInt(env.LIMIT_PER_DEVICE_PER_MIN, 6),
     trustCloudflare: env.TRUST_CLOUDFLARE === 'true',
+    trustProxy: env.TRUST_PROXY || undefined,
     publicUrl: publicUrl(env.PUBLIC_URL),
     cookieSecure: env.COOKIE_SECURE !== 'false',
     // Загруженные фото сервер отдаёт сам по /photos/, поэтому при своём каталоге база по умолчанию его же.

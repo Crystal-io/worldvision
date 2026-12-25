@@ -20,7 +20,9 @@ services:
         sync: false
       - key: COOKIE_SECURE
         value: "true"
-      - key: LIMIT_PER_IP_PER_MIN  # зал за одним NAT делит IP (TQ-1): поднять по итогам репетиции
-        value: "60"
+      - key: TRUST_CLOUDFLARE   # Render принимает трафик через Cloudflare: адрес зрителя в CF-Connecting-IP
+        value: "true"
+      - key: LIMIT_PER_IP_PER_MIN  # зал за одним NAT делит IP (TQ-1): запас под 3000 голосов в минуту
+        value: "3000"
       - key: LIMIT_PER_DEVICE_PER_MIN
         value: "6"

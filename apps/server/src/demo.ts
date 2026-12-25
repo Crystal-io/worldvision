@@ -1,6 +1,6 @@
 // Демо-запуск без Docker: встроенный PostgreSQL + тестовое событие + сервер на :3000.
 // Только для разработки. Проверка Turnstile отключена (токен не нужен), данные живут до остановки процесса.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
@@ -10,15 +10,34 @@ import { PgBallotStore } from './ballots/pg-store.js';
 import { PgEventStore } from './event/pg-store.js';
 import { AuthService } from './auth/service.js';
 import { PgAuthStore } from './auth/pg-store.js';
-import { hashPassword } from './auth/crypto.js';
+import { hashPassword, totpCode, totpStep } from './auth/crypto.js';
 import { PgAdminStore } from './admin/pg-store.js';
 import { StreamHub } from './stream/hub.js';
 import { createLimits } from './rate-limit.js';
 
 const PG_PORT = 54330;
-const PUBLIC = process.env.DEMO_PUBLIC_URL ?? 'http://localhost:5173';
 const dir = mkdtempSync(join(tmpdir(), 'wv-demo-'));
-const server = new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'pw', port: PG_PORT, persistent: false });
+
+/**
+ * Статика: своя папка из STATIC_DIR или собранные apps/<имя>/dist, сложенные во временную папку
+ * под именами, которые ждёт сервер (voter, board, admin). Без сборок остаётся только API.
+ */
+function demoStatic(): string | undefined {
+  if (process.env.STATIC_DIR) return process.env.STATIC_DIR;
+  const apps = [['voter', 'voter'], ['scoreboard', 'board'], ['control', 'admin']] as const;
+  const from = (a: string) => resolve(import.meta.dirname, '../../..', 'apps', a, 'dist');
+  if (!apps.every(([a]) => existsSync(from(a)))) return undefined;
+  // Не внутрь dir: там база, а initdb требует пустой каталог.
+  const out = mkdtempSync(join(tmpdir(), 'wv-demo-static-'));
+  for (const [a, as] of apps) cpSync(from(a), join(out, as), { recursive: true });
+  return out;
+}
+const staticDir = demoStatic();
+// Зритель живёт там же, где сервер, если статику отдаёт он сам; иначе это dev-сервер Vite.
+const PUBLIC = process.env.DEMO_PUBLIC_URL ?? (staticDir ? 'http://localhost:3000' : 'http://localhost:5173');
+const server = new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'pw', port: PG_PORT, persistent: false,
+  // Иначе на русской Windows база создаётся в WIN1251 и не принимает эмодзи флагов.
+  initdbFlags: ['--encoding=UTF8', '--locale=C'] });
 await server.initialise();
 await server.start();
 await server.createDatabase('wv');
@@ -79,12 +98,28 @@ const app = buildApp({
   control: { events, publicUrl: PUBLIC },
   admin: new PgAdminStore(pool),
   auth,
-  // STATIC_DIR=... pnpm demo:server — проверить сборку целиком, как в проде: / , /board/ , /admin/
-  ...(process.env.STATIC_DIR ? { staticDir: process.env.STATIC_DIR } : {}),
+  // STATIC_DIR=... pnpm demo:server — своя папка со сборками; иначе берутся собранные apps/*/dist
+  ...(staticDir ? { staticDir } : {}),
 });
 await app.listen({ port: 3000, host: '127.0.0.1' });
-console.log('DEMO READY: API http://localhost:3000/api/event; вход в пульт: demo / demo-password / код TOTP из секрета JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');
 
-const stop = async () => { await app.close(); await pool.end(); await server.stop(); rmSync(dir, { recursive: true, force: true }); process.exit(0); };
+const where = staticDir
+  ? ['Зритель:  http://localhost:3000/', 'Табло:    http://localhost:3000/board/', 'Пульт:    http://localhost:3000/admin/']
+  : ['Фронтенды не собраны: `pnpm demo` соберёт их и откроет на :3000. Сейчас доступен только API.'];
+console.log(['', 'DEMO READY', ...where, '', 'Вход в пульт: demo / demo-password / код ниже (меняется раз в 30 с)'].join('\n'));
+// Код входа печатается прямо здесь: заводить приложение-аутентификатор ради демо не нужно.
+const showCode = () => console.log(`Код входа: ${totpCode(DEMO_TOTP, totpStep(Date.now()))}`);
+showCode();
+const codeTimer = setInterval(showCode, 30_000);
+codeTimer.unref?.();
+
+const stop = async () => {
+  await app.close();
+  await pool.end();
+  await server.stop();
+  rmSync(dir, { recursive: true, force: true });
+  if (staticDir && !process.env.STATIC_DIR) rmSync(staticDir, { recursive: true, force: true });
+  process.exit(0);
+};
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

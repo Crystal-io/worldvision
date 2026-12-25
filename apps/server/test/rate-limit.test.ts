@@ -46,14 +46,14 @@ describe('лимиты на POST /api/ballots', () => {
   const codes = ['AA', 'BB', 'CC', 'DD', 'EE'];
   const contestants = new Map(codes.map((c, i) => [c, `00000000-0000-4000-8000-00000000000${i}`]));
   const NOW = new Date('2026-12-23T20:00:00Z');
-  const make = (settings = DEFAULT_LIMITS, trustCloudflare = false) => {
+  const make = (settings = DEFAULT_LIMITS, trustCloudflare = false, trustProxy?: string) => {
     const store = new MemoryBallotStore({
       eventId: 'e', eventStatus: 'live', roundId: 'r', windowStatus: 'open', closedAt: null,
       scoring: DEFAULT_SCORING, graceSec: 5, showVotedCount: true,
     }, contestants);
     return buildApp({
       store, verifyChallenge: async () => true, deviceHashSecret: 'test-secret', now: () => NOW,
-      checkDb: async () => true, limits: createLimits(settings, () => NOW.getTime()), trustCloudflare,
+      checkDb: async () => true, limits: createLimits(settings, () => NOW.getTime()), trustCloudflare, trustProxy,
     });
   };
   let n = 0;
@@ -82,6 +82,19 @@ describe('лимиты на POST /api/ballots', () => {
     const r = await vote(app, 'device-0009');
     expect(r.statusCode).toBe(429);
     expect(r.json().details.scope).toBe('ip');
+  });
+
+  it('за прокси: без trustProxy все делят адрес прокси, с ним — лимит у каждого свой', async () => {
+    const s = { perIpPerMin: 1, perDevicePerMin: 100 };
+    const blind = make(s);
+    await vote(blind, 'device-0001', { 'x-forwarded-for': '203.0.113.1' });
+    expect((await vote(blind, 'device-0002', { 'x-forwarded-for': '203.0.113.2' })).statusCode).toBe(429);
+
+    const app = make(s, false, 'loopback');
+    expect((await vote(app, 'device-0001', { 'x-forwarded-for': '203.0.113.1' })).statusCode).toBe(201);
+    expect((await vote(app, 'device-0002', { 'x-forwarded-for': '203.0.113.2' })).statusCode).toBe(201);
+    // подставленное клиентом начало списка не помогает: берётся то, что дописал свой прокси
+    expect((await vote(app, 'device-0003', { 'x-forwarded-for': '9.9.9.9, 203.0.113.1' })).statusCode).toBe(429);
   });
 
   it('CF-Connecting-IP учитывается только при trustCloudflare', async () => {

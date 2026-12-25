@@ -71,9 +71,14 @@ describe('конфигурация события', () => {
 describe('жизненный цикл события', () => {
   const ctx = (o: Partial<TransitionContext>): TransitionContext => ({
     from: 'configured', to: 'rehearsal', windowStatus: 'not_open', activeContestants: 12, picksPerBallot: 5, allowPartial: false,
-    liveBallots: 0, otherActive: false, confirmed: true, confirmedTwice: false, ...o,
+    liveBallots: 0, otherActive: false, confirmed: true, confirmedTwice: false, missingPrivacy: [], ...o,
   });
   const code = (o: Partial<TransitionContext>) => { const v = checkTransition(ctx(o)); return v.ok ? 'ok' : v.code; };
+
+  it('без ссылки на privacy notice в бой нельзя, репетировать можно', () => {
+    expect(code({ from: 'rehearsal', to: 'live', confirmedTwice: true, missingPrivacy: ['en'] })).toBe('privacy_url_missing');
+    expect(code({ missingPrivacy: ['en'] })).toBe('ok');
+  });
 
   it('допустимые и недопустимые переходы', () => {
     expect(code({})).toBe('ok');

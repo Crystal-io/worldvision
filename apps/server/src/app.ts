@@ -27,6 +27,8 @@ export interface Deps extends SubmitDeps {
   auth?: AuthService;
   /** За Cloudflare: брать IP клиента из CF-Connecting-IP. Включать только если сервер доступен лишь через Cloudflare. */
   trustCloudflare?: boolean;
+  /** Адреса своих прокси. Без этого все зрители за прокси делят его IP и один лимит. */
+  trustProxy?: string;
   /** Проверка готовности БД; в тестах подменяется. */
   checkDb: () => Promise<boolean>;
   /** Каталог со сборками фронтендов (voter, board, admin). Без него статика не отдаётся. */
@@ -36,7 +38,7 @@ export interface Deps extends SubmitDeps {
 const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export function buildApp(deps: Deps): FastifyInstance {
-  const app = Fastify({ logger: false, bodyLimit: 8 * 1024 });
+  const app = Fastify({ logger: false, bodyLimit: 8 * 1024, trustProxy: deps.trustProxy || false });
 
   app.get('/api/health', async () => ({ status: 'ok' }));
 

@@ -21,6 +21,8 @@ export interface BoardMessage {
   finaleT: number | null;
   banner: string | null;
   qr: { url: string; closeAt: string | null; voted: number | null; caption: string | null } | null;
+  /** Сколько строк показывать крупно; остальные листаются. */
+  topN: number;
   rows: Row[];
 }
 

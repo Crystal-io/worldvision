@@ -137,6 +137,12 @@ export function validateEventConfig(raw: unknown): ConfigResult {
   return errors.length ? { ok: false, errors } : { ok: true, config: c };
 }
 
+/** Языки события, на которых зрителю не на что ссылаться: перед боем ссылка обязательна (BRQ-44). */
+export function missingPrivacy(config: Record<string, any>): string[] {
+  const locales: string[] = Array.isArray(config.locales) && config.locales.length ? config.locales : ['ru'];
+  return locales.filter((l) => !config.texts?.[l]?.privacyUrl);
+}
+
 /** Какие разделы заблокированы при открытом окне (BRQ-03a): scoring.* и features.*, а также связанные с ними. */
 export function lockedChanges(prev: Record<string, any>, next: Record<string, any>): string[] {
   return ['scoring', 'features'].filter((k) => canonical(prev[k] ?? null) !== canonical(next[k] ?? null));

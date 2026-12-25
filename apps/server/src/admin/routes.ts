@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireRole } from '../auth/routes.js';
 import type { AuthService } from '../auth/service.js';
 import type { AdminStore, ContestantInput, EventDetail, EventStatus } from './types.js';
-import { lockedChanges, validateEventConfig } from './config.js';
+import { lockedChanges, missingPrivacy, validateEventConfig } from './config.js';
 import { STATUSES, checkTransition } from './lifecycle.js';
 import { STRUCTURAL, parseConsent, parseContestantInput, parseContestantPatch } from './validate.js';
 
@@ -91,6 +91,12 @@ export function registerAdmin(app: FastifyInstance, d: AdminDeps): void {
     if (!c.ok) return err(reply, 422, 'config_invalid', 'Конфигурация не прошла проверку', { errors: c.errors });
     const r = await d.admin.saveConfig(ev.id, c.config, base, actor(req), (cur) => {
       if (cur.status === 'finished' || cur.status === 'archived') return { code: 'event_frozen', message: 'Конфигурация завершённого события заморожена' };
+      // у боевого события ссылку нельзя убрать задним числом
+      if (cur.status === 'live') {
+        const before = missingPrivacy(cur.config);
+        const lost = missingPrivacy(c.config).filter((l) => !before.includes(l));
+        if (lost.length) return { code: 'privacy_url_missing', message: `Боевому событию нужна ссылка на privacy notice: ${lost.join(', ')}` };
+      }
       const closedLive = cur.status === 'live' && cur.windowStatus === 'closed';
       if (cur.windowStatus === 'open' || closedLive) {
         const changed = lockedChanges(cur.config, c.config);
@@ -125,6 +131,7 @@ export function registerAdmin(app: FastifyInstance, d: AdminDeps): void {
       from: ev.status, to, windowStatus: ev.windowStatus ?? 'not_open', activeContestants: ev.activeContestants,
       picksPerBallot: ev.config.scoring?.picksPerBallot ?? 5, allowPartial: ev.config.scoring?.allowPartial === true,
       liveBallots: ev.liveBallots, otherActive: ev.otherActive, confirmed: b.confirmed === true, confirmedTwice: b.confirmedTwice === true,
+      missingPrivacy: missingPrivacy(ev.config),
     });
     if (!v.ok) return err(reply, v.code === 'confirm_required' ? 422 : 409, v.code, v.message);
     if (!(await d.admin.setStatus(ev.id, ev.status, to, actor(req), v.needsNewRound))) return err(reply, 409, 'invalid_transition', 'Статус уже изменили: обновите страницу');

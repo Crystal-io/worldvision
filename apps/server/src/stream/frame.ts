@@ -47,8 +47,13 @@ export interface BoardMessage {
   finaleT: number | null;
   banner: string | null;
   qr: QrInfo | null;
+  /** Сколько строк показывать крупно (`scoreboard.topN`), остальные листаются (S-25). */
+  topN: number;
   rows: Row[];
 }
+
+/** Если topN не задан: больше десяти строк из зала уже не читаются. */
+export const DEFAULT_TOP_N = 10;
 
 export interface FinaleState {
   startedAtMs: number;
@@ -155,6 +160,7 @@ export function buildFrameBody(
     finaleT,
     banner,
     qr: state.scene === 'qr' && qrEnv ? buildQr(view, state, qrEnv) : null,
+    topN: cfg.scoreboard?.topN ?? DEFAULT_TOP_N,
     rows,
   };
 }

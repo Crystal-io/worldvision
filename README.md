@@ -1,6 +1,6 @@
 # WorldVision
 
-Платформа live-голосования и шоу-табло для детского конкурса в формате Eurovision. Документация и решения: [docs/00-README.md](docs/00-README.md), архитектура: [ARCHITECTURE.md](ARCHITECTURE.md), выкат: [DEPLOY.md](DEPLOY.md), руководство режиссёра и плейбук инцидентов: [RUNBOOK.md](RUNBOOK.md), что ещё не готово к первому шоу: [docs/16-r1-status.md](docs/16-r1-status.md).
+Платформа live-голосования и шоу-табло для детского конкурса в формате Eurovision. Как этим пользоваться и как посмотреть вживую: [GUIDE.md](GUIDE.md). Документация и решения: [docs/00-README.md](docs/00-README.md), архитектура: [ARCHITECTURE.md](ARCHITECTURE.md), выкат: [DEPLOY.md](DEPLOY.md), руководство режиссёра и плейбук инцидентов: [RUNBOOK.md](RUNBOOK.md), что ещё не готово к первому шоу: [docs/16-r1-status.md](docs/16-r1-status.md).
 
 ## Структура
 
